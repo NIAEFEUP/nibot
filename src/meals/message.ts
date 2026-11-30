@@ -7,7 +7,7 @@ import type { DayMenu } from "./types";
  *
  * Two renderings share one model:
  * - `buildMealsCardMessage` → a rich Cards v2 message (used by the daily post),
- * - `buildMealsMessage`     → the plain text version (used by `/ementa`).
+ * - `buildMealsMessage`     → the plain text version (used by `/food`).
  *
  * Chat text syntax is `*bold*` / `_italic_` (single markers), and a message is
  * limited to 4096 characters, so both renderings are size-guarded.
@@ -157,7 +157,7 @@ export function buildMealsCardMessage(
 
 /**
  * Renders the daily menu as plain text, or `null` when there is nothing to say.
- * Used by the `/ementa` command, which replies with text rather than a card.
+ * Used by the `/food` command, which replies with text rather than a card.
  */
 export function buildMealsMessage(input: MealsMessageInput): string | null {
 	const periods = toPeriods(input);
