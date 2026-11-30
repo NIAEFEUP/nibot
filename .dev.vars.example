@@ -1,0 +1,5 @@
+# Copy to `.dev.vars` for local development (never commit real values).
+UNI_WEBHOOK="https://chat.googleapis.com/v1/spaces/AAAA/messages?key=KEY&token=TOKEN"
+MEALS_WEBHOOK="https://chat.googleapis.com/v1/spaces/BBBB/messages?key=KEY&token=TOKEN"
+# Local only: bypasses the 10:30 Europe/Lisbon window check.
+MEALS_DEV_FORCE="1"

@@ -10,6 +10,7 @@
  * https://developers.google.com/workspace/chat/commands
  */
 
+import { ementaCommand } from "../commands/ementa";
 import { flutterCommand } from "../commands/flutter";
 import { helpCommand } from "../commands/help";
 import { scheduleCommand } from "../commands/schedule";
@@ -18,6 +19,7 @@ import { scheduleCommand } from "../commands/schedule";
 const HELP_COMMAND_ID = 1;
 const FLUTTER_COMMAND_ID = 2;
 const SCHEDULE_COMMAND_ID = 3;
+const EMENTA_COMMAND_ID = 4;
 
 /** Minimal typing for the parts of the add-on event object we use. */
 interface ChatEvent {
@@ -80,6 +82,8 @@ export async function handleChatEvent(
 				return createMessage(scheduleCommand());
 			case FLUTTER_COMMAND_ID:
 				return createMessage(await flutterCommand(env));
+			case EMENTA_COMMAND_ID:
+				return createMessage(await ementaCommand(env));
 			default:
 				return createMessage("Unknown command - try `/help`.");
 		}

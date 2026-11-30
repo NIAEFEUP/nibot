@@ -28,7 +28,9 @@
 	 * https://developers.cloudflare.com/workers/configuration/secrets/
 	 */
 	"triggers": {
-		"crons": ["0 */6 * * *"]
+		// `0 */6 * * *`  → Flutter release check
+		// `30 8,9 * * *` → daily menu at 10:30 Europe/Lisbon (UTC + DST guard in code)
+		"crons": ["0 */6 * * *", "30 8,9 * * *"]
 	},
 	"kv_namespaces": [
 		{
