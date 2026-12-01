@@ -1,3 +1,4 @@
+import { postToSpace } from "../chat/post";
 import { readFromKV, saveToKV } from "../database";
 import {
 	getCurrentFlutterVersionFromPubspec,
@@ -68,21 +69,7 @@ export async function runScheduledFlutterCheck(env: Env): Promise<void> {
 		currentVersion,
 		latestFlutterVersion,
 	);
-	await postToSpace(message, env);
+	const sent = await postToSpace(env.UNI_WEBHOOK, message, "UNI_WEBHOOK");
+	if (!sent) return;
 	await saveToKV("flutter_last_notified_version", latestFlutterVersion, env);
-}
-
-/** Posts `text` to the UNI space via its incoming webhook. */
-async function postToSpace(message: string, env: Env): Promise<void> {
-	if (!env.UNI_WEBHOOK) {
-		console.warn("UNI_WEBHOOK not configured, skipping notification");
-		return;
-	}
-	await fetch(env.UNI_WEBHOOK, {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-		},
-		body: JSON.stringify({ text: message }),
-	});
 }
