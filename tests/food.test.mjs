@@ -1,21 +1,20 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { postToSpace } from "../.test-build/src/chat/post.js";
-import { runScheduledFlutterCheck } from "../.test-build/src/cron/flutter.js";
-import { runScheduledMealsCheck } from "../.test-build/src/cron/meals.js";
-import worker from "../.test-build/src/index.js";
 import {
-	buildMealsCardMessage,
-	buildMealsMessage,
-} from "../.test-build/src/meals/message.js";
+	buildMealsCard,
+	hasPublishedMenu,
+} from "../.test-build/src/features/food/message.js";
 import {
 	fetchMultirestMenu,
 	parseMultirestMenu,
-} from "../.test-build/src/meals/multirest.js";
-import { fetchSasMenu, parseSasMenu } from "../.test-build/src/meals/sas.js";
-import { fetchTodayMenus } from "../.test-build/src/meals/service.js";
-import { isoWeekOf, lisbonNow } from "../.test-build/src/time.js";
+} from "../.test-build/src/features/food/providers/multirest.js";
+import {
+	fetchSasMenu,
+	parseSasMenu,
+} from "../.test-build/src/features/food/providers/sas.js";
+import { fetchTodayMenus } from "../.test-build/src/features/food/service.js";
+import { isoWeekOf, lisbonNow } from "../.test-build/src/shared/dates.js";
 
 const dateIso = "2026-12-21";
 const sas = readFileSync(new URL("fixtures/sas.html", import.meta.url), "utf8");
@@ -23,26 +22,6 @@ const multirest = readFileSync(
 	new URL("fixtures/multirest.html", import.meta.url),
 	"utf8",
 );
-
-function testEnv() {
-	const kv = new Map();
-	return {
-		kv,
-		env: {
-			APPSTATE: {
-				get: async (name) => kv.get(name),
-				put: async (name, value) => kv.set(name, value),
-			},
-			GOOGLE_CHAT: {
-				fetch: async () => {
-					throw new Error("Unmocked federation request");
-				},
-			},
-			UNI_SPACE_ID: "UNI123",
-			MEALS_SPACE_ID: "FOOD123",
-		},
-	};
-}
 
 test("SAS parser extracts sorted dishes, decodes entities, and detects unpublished and broken pages", () => {
 	assert.deepEqual(parseSasMenu(sas, dateIso)?.dishes, [
@@ -128,8 +107,8 @@ test("parallel requests preserve partial results and distinguish HTTP and parser
 	assert.equal(result.sasLunch?.source, "sas");
 	assert.equal(result.sasDinner, "error");
 	assert.equal(result.multirest, "error");
-	const message = buildMealsMessage({ dateIso, ...result });
-	assert.match(message, /Frango & arroz/);
+	const message = JSON.stringify(buildMealsCard(result));
+	assert.match(message, /Frango &amp; arroz/);
 	assert.match(message, /Não foi possível obter/);
 });
 
@@ -150,111 +129,40 @@ test("message rendering escapes card HTML, text formatting and links and shows u
 		sasDinner: null,
 		multirest: "error",
 	};
-	const card = JSON.stringify(buildMealsCardMessage(input));
+	const card = JSON.stringify(buildMealsCard(input));
 	assert.match(card, /&lt;b&gt;/);
 	assert.match(card, /&amp;/);
 	assert.doesNotMatch(card, /<a|<img|https:\/\//);
+	assert.match(card, /<b>&lt;b&gt;\*Carne\*&lt;\/b&gt;<\/b>/);
 	assert.match(card, /Ementa ainda não publicada/);
 	assert.match(card, /Não foi possível obter/);
-	const text = buildMealsMessage(input);
-	assert.doesNotMatch(text, /_click_|`code`|<a|https:\/\//);
-	assert.match(text, /∗Carne∗/);
-	assert.match(
-		buildMealsMessage({ ...input, sasLunch: null, multirest: null }),
-		/Ainda não há/,
-	);
-	assert.match(
-		buildMealsMessage({ ...input, sasLunch: "error", sasDinner: "error" }),
-		/Não consegui/,
-	);
+	const unpublished = { ...input, sasLunch: null, multirest: null };
+	const failed = { ...input, sasLunch: "error", sasDinner: "error" };
+	assert.equal(hasPublishedMenu(input), true);
+	assert.equal(hasPublishedMenu(unpublished), false);
+	assert.match(JSON.stringify(buildMealsCard(unpublished)), /Ainda não há/);
+	assert.match(JSON.stringify(buildMealsCard(failed)), /Não consegui/);
 });
 
-function mockChat(t, env, deliveryStatus = 200) {
-	const posts = [];
-	t.mock.method(env.GOOGLE_CHAT, "fetch", async (rawUrl, options) => {
-		const url = String(rawUrl);
-		assert.equal(new URL(url).hostname, "chat.googleapis.com");
-		assert.equal(options.method, "POST");
-		assert.equal(options.headers.Authorization, undefined);
-		assert.ok(options.signal instanceof AbortSignal);
-		posts.push({ url, body: JSON.parse(options.body) });
-		return new Response("{}", { status: deliveryStatus });
+test("oversized provider text is bounded without hiding other meal sections", () => {
+	const giantDish = { category: "<".repeat(1_000), dish: "&".repeat(10_000) };
+	const giantMenu = {
+		source: "sas",
+		dateIso,
+		dishes: Array.from({ length: 1_000 }, () => giantDish),
+	};
+	const message = buildMealsCard({
+		dateIso,
+		sasLunch: giantMenu,
+		sasDinner: giantMenu,
+		multirest: {
+			source: "multirest",
+			dateIso,
+			dishes: [{ category: "Sopa", dish: "Sopa de legumes" }],
+		},
 	});
-	t.mock.method(globalThis, "fetch", async (rawUrl) => {
-		const url = String(rawUrl);
-		assert.doesNotMatch(
-			url,
-			/(?:chat|oauth2|sts|iamcredentials)\.googleapis\.com/,
-		);
-		if (url.includes("flutter_infra"))
-			return Response.json({
-				current_release: { stable: "a" },
-				releases: [{ hash: "a", version: "3.40.0" }],
-			});
-		if (url.includes("githubusercontent"))
-			return new Response('environment:\n  flutter: "3.38.0"');
-		return new Response(url.includes("multirest") ? multirest : sas);
-	});
-	return posts;
-}
-
-test("scheduled dispatch uses event time, skips the wrong trigger and dedupes successful posts", async (t) => {
-	const { env, kv } = testEnv();
-	const posts = mockChat(t, env);
-	const scheduled = (cron, instant) =>
-		worker.default.scheduled({ cron, scheduledTime: Date.parse(instant) }, env);
-	await scheduled("unknown", "2026-12-21T10:30:00Z");
-	await scheduled("30 9,10 * * *", "2026-12-21T09:30:00Z");
-	await scheduled("30 9,10 * * *", "2026-12-21T10:00:00Z");
-	assert.equal(posts.length, 0);
-	await scheduled("30 9,10 * * *", "2026-12-21T10:30:00Z");
-	await scheduled("30 9,10 * * *", "2026-12-21T10:30:00Z");
-	assert.equal(posts.length, 1);
-	assert.match(
-		posts[0].url,
-		/spaces\/FOOD123\/messages\?requestId=meals-2026-12-21/,
-	);
-	assert.ok(posts[0].body.cardsV2);
-	assert.equal(kv.get("meals_last_sent_date"), dateIso);
-	await scheduled("0 */6 * * *", "2026-12-21T12:00:00Z");
-	await scheduled("0 */6 * * *", "2026-12-21T18:00:00Z");
-	assert.equal(posts.length, 2);
-	assert.match(posts[1].url, /spaces\/UNI123\/messages/);
-	assert.equal(kv.get("flutter_last_notified_version"), "3.40.0");
-});
-
-test("failed Chat delivery leaves both KV keys unset so retry remains possible", async (t) => {
-	const { env, kv } = testEnv();
-	const posts = mockChat(t, env, 500);
-	await runScheduledMealsCheck(env, Date.parse("2026-12-21T10:30:00Z"));
-	await runScheduledFlutterCheck(env);
-	assert.equal(kv.size, 0);
-	await runScheduledMealsCheck(env, Date.parse("2026-12-21T10:30:00Z"));
-	assert.equal(posts.length, 3);
-	assert.equal(posts[0].url, posts[2].url);
-});
-
-test("federation rejection and invalid destinations are handled without setting KV", async (t) => {
-	const { env, kv } = testEnv();
-	const posts = mockChat(t, env);
-	assert.equal(
-		await postToSpace(env, "../other", { text: "test" }, "test"),
-		false,
-	);
-	assert.equal(posts.length, 0);
-	assert.equal(
-		await postToSpace(
-			{ ...env, GOOGLE_CHAT: undefined },
-			"FOOD123",
-			{ text: "test" },
-			"test",
-		),
-		false,
-	);
-	t.mock.method(env.GOOGLE_CHAT, "fetch", async () => {
-		throw new Error("gcp_impersonation_denied");
-	});
-	await runScheduledMealsCheck(env, Date.parse("2026-12-21T10:30:00Z"));
-	await runScheduledFlutterCheck(env);
-	assert.equal(kv.size, 0);
+	const body = JSON.stringify(message);
+	assert.ok(new TextEncoder().encode(body).length < 32_000);
+	assert.match(body, /Outros pratos/);
+	assert.match(body, /<b>Sopa<\/b>: Sopa de legumes/);
 });

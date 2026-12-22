@@ -10,8 +10,7 @@
  * Set these with `wrangler secret put <NAME>` (or in `.dev.vars` locally).
  */
 interface Env {
-	/** Google Chat space IDs (without the spaces/ prefix). */
-	UNI_SPACE_ID: string;
+	/** Google Chat space ID (without the spaces/ prefix). */
 	MEALS_SPACE_ID: string;
 	/** Local dev only: `"1"` bypasses the 10:30 Europe/Lisbon window check. */
 	MEALS_DEV_FORCE?: string;

@@ -1,6 +1,6 @@
-import { toPlainText } from "../time";
+import { toPlainText } from "../../../shared/html";
+import type { DayMenu, Dish } from "../types";
 import { fetchMenuHtml } from "./request";
-import type { DayMenu, Dish } from "./types";
 
 /**
  * Scraper for the Multirest menu page (the unit everyone calls "Bar de Minas").

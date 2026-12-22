@@ -24,3 +24,11 @@ export interface DayMenu {
 
 /** Null means unpublished; a failure is reported separately. */
 export type MenuResult = DayMenu | null | "error";
+
+/** All independently available meal periods for one Lisbon calendar date. */
+export interface DailyMenus {
+	dateIso: string;
+	sasLunch: MenuResult;
+	sasDinner: MenuResult;
+	multirest: MenuResult;
+}

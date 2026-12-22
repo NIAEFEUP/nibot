@@ -1,103 +1,138 @@
 # NI Bot architecture
 
-NI Bot is a Cloudflare Worker and Google Workspace add-on for Google Chat. It
-receives interaction events at `/chat/events` and runs separate scheduled jobs.
+NI Bot is a Cloudflare Worker and Google Workspace add-on for Google Chat. The
+Worker receives signed interactions at `/chat/events` and cron events from
+Cloudflare. Commands and jobs belong to their feature directories, and the
+shared dispatchers handle the mechanics of receiving and executing them.
 
 ```mermaid
 flowchart TD
-  Chat[Google Chat] -->|Signed interaction| HTTP[Worker HTTP entry point]
+  Chat[Google Chat] -->|Signed interaction| HTTP[Chat HTTP handler]
   HTTP --> Verify[Verify Google identity token]
   Verify --> Events[Chat event handler]
-  Events --> Dispatch[Command dispatcher]
-  Registry[Command registry] --> Dispatch
-  Dispatch --> Commands[Command implementations]
-  Commands --> Services[Flutter and menu services]
-  Commands --> Message[Shared Chat message]
-  Message --> Reply[Synchronous createMessageAction]
+  Events --> Commands[Command registry and dispatcher]
+  Commands --> Features[Feature commands]
+  Cron[Cloudflare cron event] --> Jobs[Job registry and dispatcher]
+  Jobs --> FeatureJob[Feature scheduled job]
+  Features --> FoodService[Food service and providers]
+  FeatureJob --> Notification[Shared notification delivery]
+  Notification --> KV[APPSTATE KV]
+  Notification --> FoodService
+  FoodService --> Card[Shared HTML card renderer]
+  Features --> Card
+  Card --> Reply[Synchronous createMessageAction]
+  Card --> Send[Authenticated Chat API]
   Reply --> Chat
-  Cron[Cloudflare cron event] --> Jobs[Scheduled jobs]
-  Jobs --> Services
-  Jobs --> KV[APPSTATE KV]
-  Jobs --> Message
-  Jobs --> Sender[postToSpace]
-  Sender --> Binding[GOOGLE_CHAT federated binding]
-  Binding -->|App-authenticated API request| Chat
+  Send -->|GOOGLE_CHAT federated binding| Chat
 ```
 
 ## Source layout
 
-| Location | Responsibility |
-| --- | --- |
-| `src/index.ts` | HTTP and cron entry points |
-| `src/chat/verify.ts` | Verify Google-signed inbound requests |
-| `src/chat/events.ts` | Parse Workspace add-on event payloads |
-| `src/chat/message.ts` | Shared text/card payload and synchronous response envelope |
-| `src/chat/post.ts` | Scheduled Chat API delivery via `GOOGLE_CHAT` |
-| `src/commands/types.ts` | Command metadata and execution context |
-| `src/commands/registry.ts` | Explicit registration and unique command IDs |
-| `src/commands/dispatch.ts` | Lookup, argument normalization, timeout and error handling |
-| `src/commands/*.ts` | Behavior of individual commands |
-| `src/flutter/status.ts`, `src/version-fetcher.ts` | Flutter status lookup and message construction |
-| `src/meals/` | Provider requests, parsing, aggregation and message rendering |
-| `src/cron/` | Scheduling, notification policy and successful-delivery deduplication |
-| `src/database.ts` | KV access |
+```text
+src/
+├── index.ts                   # Worker entry points and local status page
+├── env.d.ts                   # Deployment variable types
+├── chat/                      # Google Chat protocol and card rendering
+│   ├── http.ts                # Authenticated HTTP requests
+│   ├── verify.ts              # Verify Google-signed inbound requests
+│   ├── events.ts              # Normalize Workspace add-on events
+│   ├── message.ts             # Cards v2 payload and synchronous action
+│   ├── cards.ts               # Card layout and safe HTML interpolation
+│   └── post.ts                # Scheduled, authenticated API delivery
+├── commands/                  # Command infrastructure
+│   ├── types.ts               # Metadata and execution context
+│   ├── registry.ts            # Registrations and validation
+│   └── dispatch.ts            # Lookup, timeout and error handling
+├── jobs/                      # Scheduled-job infrastructure
+│   ├── types.ts               # Job metadata and scheduled context
+│   ├── registry.ts            # Registered cron handlers
+│   ├── dispatch.ts            # Match triggers and execute jobs
+│   └── notifications.ts       # Delivery and KV deduplication
+├── features/                  # Feature logic, grouped by responsibility
+│   ├── help/command.ts
+│   ├── schedule/command.ts
+│   └── food/
+│       ├── command.ts         # /food entry point
+│       ├── job.ts             # Daily notification and Lisbon time gate
+│       ├── service.ts         # Parallel menu lookup and aggregation
+│       ├── message.ts         # Shared menu card
+│       ├── types.ts           # Menu and provider result types
+│       └── providers/         # SAS and Multirest scrapers and HTTP timeout
+└── shared/                    # Reusable, independent utilities
+    ├── dates.ts               # Lisbon time and ISO calendar dates
+    └── html.ts                # Scraped HTML decoding and HTML escaping
+```
 
-Both slash commands and scheduled notifications build `ChatPayload` with a
-`text` field and optional `cardsV2`. Interaction replies use the add-on
-`createMessageAction` in the space where the command was issued. Scheduled posts
-use the Chat API, through Workload Identity Federation, to send messages as NI
-Bot. See [deployment and authentication](deployment.md) for the trust setup.
+The command and job infrastructure imports features only through its registry.
+Feature commands depend on their services and shared card renderer. A feature
+can expose both a command and a scheduled job while reusing its lookup and
+presentation logic, as `features/food/` demonstrates.
+
+## Commands and messages
+
+All user-facing messages use a typed `ChatPayload` containing Cards v2 sections,
+HTML `textParagraph` widgets and a plain-text `fallbackText`. Each card has a
+clear title, an optional subtitle and organized sections. Google's
+[card text formatting documentation](https://developers.google.com/workspace/chat/format-messages#format-text-that-appears-in-cards)
+lists the supported subset of HTML, including bold, italics, line breaks and
+links. Use these tags in the static portions of the `html` template helper.
+Interpolate external or dynamic text through this helper so HTML metacharacters
+are escaped and unintended automatic hyperlinks are disabled. Only static,
+trusted links belong in markup. Keep fallback text and section headings plain.
+
+Interaction responses are returned as `createMessageAction` in the originating
+space. Proactive notifications use Workload Identity Federation and the Chat API
+to send as NI Bot. See [deployment and authentication](deployment.md) for the
+trust configuration.
 
 The dispatcher supplies a common `CommandContext` with normalized argument text,
-optional Google Chat resource names for the user, space and thread, environment
-bindings, command metadata for discovery, and an abort signal. Commands receive
-a 20-second execution budget after the inbound verification step, which has a
-five-second request timeout. Use the context's `signal` in external requests
-and check it before performing side effects. External providers also use their
-own eight-second timeouts. Errors and timeouts are handled by the dispatcher;
-commands can specify a localized `errorMessage`.
+optional Google Chat resource names, environment bindings, command metadata for
+help, and an abort signal. Each command receives a 20-second execution deadline
+after inbound verification, which has a five-second timeout. Forward the signal
+when calling external APIs and check it before performing side effects. Features
+can specify localized `errorTitle` and `errorMessage` values for the shared
+error card.
 
-Meal and Flutter lookups are reusable services. The scheduled jobs own time
-checks, destination space selection, and notification state. The `/flutter`
-command deliberately marks the current release as notified, matching its
-existing behavior. `/food` reports current menu availability without modifying
-the daily notification state. KV state for scheduled delivery is written after a
-successful Chat API response. Stable Chat request IDs add another layer of
-retry and concurrent-delivery deduplication.
+### Add a command
 
-## Add a command
-
-1. Add a file to `src/commands/` exporting a `Command`. Pick an unused numeric ID
-   between 1 and 1000 and a unique slash command name. Keep the name and
-   description within Google's 50-character limits.
+1. Create a feature directory under `src/features/` with a `command.ts` file.
+   Add a service, message renderer or provider directory inside the feature when
+   its behavior warrants separate files. Choose a unique command name and unused
+   numeric ID in the range 1–1000. Keep names and descriptions within Google's
+   50-character limits. ID 2 was retired and should remain reserved.
 
    ```ts
-   import type { Command } from "./types";
+   import { createCardMessage, html } from "../../chat/cards";
+   import type { Command } from "../../commands/types";
 
    export const pingCommand: Command = {
        id: 5,
        name: "/ping",
        description: "Check whether NI Bot is online",
        execute() {
-           return { text: "Pong! 🏓" };
+           return createCardMessage({
+               id: "ping",
+               title: "Connection status",
+               fallbackText: "NI Bot is online.",
+               sections: [{ paragraphs: [html`<b>Online</b><br>Pong!`] }],
+           });
        },
    };
    ```
 
-2. Import it and add it to the `commands` array in `registry.ts`. The registry
-   drives `/help`, the dispatch lookup and the configuration generator.
-3. Run `npm run --silent commands:config` to see the Google Chat app commands.
-4. Register the new ID, name and description in **Google Chat API → Configuration
-   → Commands** as a slash command. Deploy the implementation and update the Chat
-   configuration together so the IDs match. Preserve the existing IDs. Google's
-   [command registration guide](https://developers.google.com/workspace/chat/commands)
+2. Import it into `src/commands/registry.ts` and add it to the `commands` array.
+   The registry drives `/help`, the dispatch lookup and the configuration
+   generator.
+3. Register the command ID, name and description in **Google Chat API →
+   Configuration → Commands** as a slash command. Deploy the implementation and
+   update the app configuration together so the IDs match. Preserve the existing
+   IDs. Google's [command registration guide](https://developers.google.com/workspace/chat/commands)
    explains the console workflow.
-5. Run `npm run check`, `npm run typecheck` and `npm test`. Add focused tests for
-   feature behavior as needed.
+4. Run `npm run check`, `npm run typecheck` and `npm test`.
 
 ### Generate a Google Chat configuration fragment
 
-Use the registry to generate a JSON fragment without any API calls:
+Generate the full list of current command registrations from the code:
 
 ```sh
 npm run --silent commands:config
@@ -106,8 +141,7 @@ npm run --silent commands:config
 The output is an `interactiveFeatureConfig.appCommands` list using the Google
 Workspace add-ons API schema. If you choose to apply it using gcloud, review the
 list before updating it. The list is replaced in full and the rest of the app
-configuration is preserved by the partial update. Existing app settings such as
-visibility, endpoints and avatar remain managed through Google Cloud.
+configuration is preserved by the partial update.
 
 ```sh
 npm run --silent commands:config > /tmp/nibot-commands.json
@@ -120,3 +154,37 @@ The optional CLI workflow requires `gsuiteaddons.googleapis.com`, a supported
 version of gcloud, and an authenticated human with app configuration permissions.
 It updates the live app immediately. See Google's
 [configuration guide](https://developers.google.com/workspace/chat/configure-chat-api).
+
+## Scheduled jobs
+
+Each feature's `job.ts` exports a `ScheduledJob` with a name, cron expression,
+and `execute` method. The scheduler resolves matching cron expressions from the
+job registry and supplies the environment and original scheduled event time.
+Jobs sharing a trigger execute independently and all unexpected failures are
+reported. Unknown cron expressions are logged.
+
+For scheduled messages, use `sendScheduledNotification` from
+`src/jobs/notifications.ts`. It accepts a destination space ID, a KV state key
+and occurrence value, a stable API request ID, and a lazy message preparation
+function. It checks KV before fetching or formatting anything, skips absent
+messages, sends through the Chat binding and records state after confirmed
+success. The request ID also makes Chat message creation idempotent on a retry.
+The feature owns its schedule policy and message contents.
+
+### Add a job
+
+1. Define a `ScheduledJob` in the feature directory. Use its `scheduledTime`
+   rather than the system clock for time gates and deduplication keys.
+2. Add it to the `scheduledJobs` array in `src/jobs/registry.ts` and include its
+   UTC cron expression in `wrangler.jsonc`. These are checked against each other
+   by the tests. Multiple jobs can share a cron expression.
+3. For proactive messages, call `sendScheduledNotification` and build the same
+   `ChatPayload` used for interaction replies. Use a unique KV key and stable
+   request ID for each logical occurrence. Return `null` from preparation when
+   there is no message to send.
+4. Exercise the job with the test endpoints listed on the local status page or
+   with a mocked federated binding in tests.
+
+The daily menu job runs only at 10:30 Lisbon time across daylight saving changes.
+The `/food` command uses the same service and card as the scheduled job, without
+applying the job's time gate or modifying its notification state.

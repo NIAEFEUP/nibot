@@ -19,6 +19,7 @@ export interface CommandContext {
 
 export interface Command extends CommandMetadata {
 	/** Optional localized fallback for unexpected command failures or timeouts. */
+	errorTitle?: string;
 	errorMessage?: string;
 	execute(context: CommandContext): ChatPayload | Promise<ChatPayload>;
 }
