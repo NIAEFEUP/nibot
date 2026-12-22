@@ -19,8 +19,10 @@ same snapshot and responds synchronously with a card. Successful sends get a
 per-person KV marker, so a rerun skips messages already confirmed by Google
 Chat. Stable Chat API request IDs cover a delivery whose response is lost.
 
-The birthday job runs from `0 8,9 * * *` in UTC. Its Lisbon-time check sends
-only at 09:00, selecting 08:00 UTC in summer and 09:00 UTC in winter.
+The birthday job runs from `0 8,9 * * *` in UTC. Cloudflare Cron Triggers are
+UTC-based, so the Worker has two possible trigger hours configured. Its Lisbon
+time check sends on only one of them each day: 08:00 UTC in summer and 09:00 UTC
+in winter. That produces one birthday announcement run per day at 09:00 Lisbon.
 
 ## Snapshot request
 
@@ -51,10 +53,6 @@ body is limited to 64 KB.
       "name": "Sam Example",
       "chatUserId": null
     }
-  ],
-  "phrases": [
-    "Cake has entered the chat.",
-    "Today's patch notes: +1 year, no known bugs."
   ]
 }
 ```
@@ -62,10 +60,11 @@ body is limited to 64 KB.
 `dateIso` is the birthday date in `Europe/Lisbon`; the sender should use the
 spreadsheet or script timezone, not UTC. `key` must be stable for the member but
 must not contain an email or other identifying detail. `chatUserId` is the
-numeric Google Workspace Directory user ID, or `null` when lookup fails. Phrases
-are optional; if omitted or empty, the Worker uses its built-in phrase list.
-The Worker selects a stable pseudo-random phrase for each date and member, so
-retries keep the same text.
+numeric Google Workspace Directory user ID, or `null` when lookup fails. Apps
+Script sends only birthday data. The Worker owns the Portuguese phrase bank and
+chooses a stable pseudo-random phrase per date and member, so retries keep the
+same text. Announcements follow the format `Parabéns, @person! <phrase>... Tem
+um feliz aniversário! ❤️`.
 
 The Worker returns JSON (`accepted: true`) with HTTP `200` for a valid snapshot,
 `401` for missing, expired or invalid signatures, and `400` for invalid payloads.
@@ -79,10 +78,8 @@ snapshot sender to the existing daily flow. Store the same high-entropy secret
 used by the Worker in Apps Script **Project Settings → Script Properties**;
 never add it to source files.
 
-To make the phrases editable without code changes, the proposed sender reads a
-`Birthday Phrases` tab with one phrase per row. It can then include that list in
-the signed `phrases` property. The sheet tab should not contain names, emails or
-other member data.
+Birthday phrases live in the Worker feature code. Add or edit phrases in its
+`BIRTHDAY_PHRASES` list; Apps Script does not select or send them.
 
 Use the project’s existing Advanced Google Service `AdminDirectory` to resolve
 column M email to the user’s numeric `id`. If that lookup fails, send `null` for

@@ -39,10 +39,7 @@ export const birthdaysCommand: Command = {
 		const visiblePeople = snapshot.people.slice(0, MAX_CARD_PEOPLE);
 		const paragraphs = visiblePeople.map((person) => {
 			const name = limitText(safeChatText(person.name), 64);
-			const phrase = limitText(
-				safeChatText(phraseFor(dateIso, person, snapshot.phrases)),
-				120,
-			);
+			const phrase = limitText(safeChatText(phraseFor(dateIso, person)), 120);
 			return html`<b>🎂 ${name}</b><br>${phrase}`;
 		});
 		if (snapshot.people.length > visiblePeople.length) {

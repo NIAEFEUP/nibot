@@ -216,12 +216,11 @@ test("birthdays command reads today's cached snapshot", async () => {
 		JSON.stringify({
 			dateIso,
 			people: [{ key: "row-2", name: "Alex Example", chatUserId: "123" }],
-			phrases: ["Cake has entered the chat."],
 		}),
 	);
 	const birthdays = readMessage(await handleChatEvent(commandEvent(3), env));
 	assert.match(cardHtml(birthdays), /Alex Example/);
-	assert.match(cardHtml(birthdays), /Cake has entered the chat/);
+	assert.match(cardHtml(birthdays), /<br>/);
 });
 
 test("HTTP endpoint verifies requests before dispatch and rejects invalid tokens", async (t) => {

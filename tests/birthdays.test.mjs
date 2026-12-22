@@ -6,6 +6,7 @@ import {
 	birthdayMessageText,
 	getBirthdaySnapshot,
 	phraseFor,
+	safeChatText,
 } from "../.test-build/src/features/birthdays/service.js";
 import worker from "../.test-build/src/index.js";
 
@@ -56,7 +57,6 @@ const snapshot = {
 		{ key: "row-12", name: "Alex Example", chatUserId: "123456789" },
 		{ key: "row-13", name: "Sam Example", chatUserId: null },
 	],
-	phrases: ["Cake has entered the chat.", "A new version is available!"],
 };
 
 test("birthday snapshot endpoint authenticates, validates, and stores the payload", async () => {
@@ -136,9 +136,9 @@ test("birthday announcement uses a real mention or safely falls back to the name
 		/spaces\/BIRTHDAY123\/messages\?requestId=birthday-2026-12-22-row-12/,
 	);
 	assert.equal(calls[0].body.markupSyntax, "MARKUP_SYNTAX_CHAT");
-	assert.equal(
+	assert.match(
 		calls[0].body.text,
-		"🎂 <users/123456789> — Cake has entered the chat.",
+		/^Parabéns, <users\/123456789>! .+\.\.\. Tem um feliz aniversário! ❤️$/,
 	);
 	assert.doesNotMatch(calls[1].body.text, /<users\/all>|[*_~`]/);
 	const before = calls.length;
@@ -214,11 +214,11 @@ test("birthday cron selects 09:00 Lisbon through daylight saving changes", async
 
 test("birthday phrase choice is stable per member and external text is neutralized", () => {
 	const person = { key: "row-12", name: "<users/all>_*", chatUserId: null };
-	const first = phraseFor(snapshot.dateIso, person, snapshot.phrases);
-	assert.equal(phraseFor(snapshot.dateIso, person, snapshot.phrases), first);
+	const first = phraseFor(snapshot.dateIso, person);
+	assert.equal(phraseFor(snapshot.dateIso, person), first);
 	assert.equal(
-		birthdayMessageText(snapshot.dateIso, person, ["*bold* <users/all>"]),
-		"🎂 ‹users/all›＿∗ — ∗bold∗ ‹users/all›",
+		birthdayMessageText(snapshot.dateIso, person),
+		`Parabéns, ‹users/all›＿∗! ${safeChatText(first)}... Tem um feliz aniversário! ❤️`,
 	);
 });
 
@@ -234,7 +234,6 @@ test("birthday command bounds large snapshots and escapes card content", async (
 		JSON.stringify({
 			dateIso: snapshot.dateIso,
 			people,
-			phrases: ["*bold* <users/all> ".repeat(12)],
 		}),
 	);
 	const message = await birthdaysCommand.execute({
@@ -247,5 +246,5 @@ test("birthday command bounds large snapshots and escapes card content", async (
 	assert.ok(Buffer.byteLength(body, "utf8") < 32_000);
 	assert.match(body, /A&amp;B ‹users\/all›/);
 	assert.match(body, /80 more birthday/);
-	assert.doesNotMatch(body, /\*bold\*|<users\/all>/);
+	assert.doesNotMatch(body, /<users\/all>|\*bold\*/);
 });

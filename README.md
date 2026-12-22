@@ -41,9 +41,10 @@ for the workflow to add and register a command.
 | `30 9,10 * * *` | Daily menu at 10:30 Europe/Lisbon |
 | `0 8,9 * * *`   | Birthday posts at 09:00 Europe/Lisbon |
 
-The meals trigger fires at 09:30 and 10:30 UTC; the birthday trigger fires at
-08:00 and 09:00 UTC. Each job uses the original scheduled event timestamp to
-select its 10:30 or 09:00 Europe/Lisbon run across daylight saving changes.
+The meals trigger fires at 09:30 and 10:30 UTC; the birthday triggers fire at
+08:00 and 09:00 UTC. Cloudflare cron schedules are UTC-based. Each job uses the
+original scheduled event timestamp to select the correct Lisbon-time run across
+daylight-saving changes, so birthdays are posted only once daily at 09:00.
 Scheduled posts use stable request IDs for API-level deduplication.
 
 ## Message format

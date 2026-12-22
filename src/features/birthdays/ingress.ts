@@ -7,7 +7,6 @@ import type {
 
 const MAX_BODY_BYTES = 64_000;
 const MAX_PEOPLE = 100;
-const MAX_PHRASES = 50;
 const MAX_CLOCK_SKEW_SECONDS = 5 * 60;
 
 function isDateIso(value: unknown): value is string {
@@ -49,22 +48,7 @@ function parseSnapshot(value: unknown): BirthdaySnapshot | null {
 					: null,
 		});
 	}
-	let phrases: string[] = [];
-	if (input.phrases !== undefined) {
-		if (!Array.isArray(input.phrases) || input.phrases.length > MAX_PHRASES)
-			return null;
-		if (
-			input.phrases.some(
-				(phrase) =>
-					typeof phrase !== "string" ||
-					phrase.trim().length === 0 ||
-					phrase.length > 200,
-			)
-		)
-			return null;
-		phrases = input.phrases.map((phrase) => phrase.trim());
-	}
-	return { dateIso: input.dateIso, people, phrases };
+	return { dateIso: input.dateIso, people };
 }
 
 function hexToBytes(value: string): Uint8Array | null {

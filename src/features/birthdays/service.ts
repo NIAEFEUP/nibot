@@ -1,11 +1,17 @@
 import type { BirthdayPerson, BirthdaySnapshot } from "./types";
 
 const SNAPSHOT_TTL_SECONDS = 3 * 24 * 60 * 60;
-const DEFAULT_PHRASES = [
-	"Another lap around the sun unlocked. 🎉",
-	"Today's patch notes: +1 year, no known bugs.",
-	"Cake-based uptime maintenance is scheduled. 🎂",
-	"Age is just a version number. Happy birthday!",
+const BIRTHDAY_PHRASES = [
+	"És mesmo canss",
+	"Mais um ano a fatigar",
+	"Não te esqueças de trazer bolo para a reunião",
+	"A idade é só um número. O bolo é que é obrigatório",
+	"Hoje tens autorização para repetir sobremesa",
+	"Parabéns por mais uma volta ao sol sem perder o passe",
+	"Que nunca te falte café, bolo e desculpas para faltar à reunião",
+	"Mais um nível desbloqueado. As costas que atualizem depois",
+	"Hoje a dieta fica oficialmente suspensa",
+	"Que este ano venha com menos deadlines e mais bolo",
 ];
 
 function snapshotKey(dateIso: string): string {
@@ -41,13 +47,7 @@ export async function getBirthdaySnapshot(
 		const snapshot = JSON.parse(raw) as BirthdaySnapshot;
 		if (snapshot.dateIso !== dateIso || !Array.isArray(snapshot.people))
 			return null;
-		return {
-			...snapshot,
-			phrases:
-				Array.isArray(snapshot.phrases) && snapshot.phrases.length > 0
-					? snapshot.phrases
-					: DEFAULT_PHRASES,
-		};
+		return { dateIso: snapshot.dateIso, people: snapshot.people };
 	} catch {
 		console.error(`Invalid birthday snapshot in KV for ${dateIso}`);
 		return null;
@@ -55,17 +55,12 @@ export async function getBirthdaySnapshot(
 }
 
 /** Stable pseudo-random phrase selection: retries retain the same text. */
-export function phraseFor(
-	dateIso: string,
-	person: BirthdayPerson,
-	phrases: string[],
-): string {
-	const choices = phrases.length > 0 ? phrases : DEFAULT_PHRASES;
+export function phraseFor(dateIso: string, person: BirthdayPerson): string {
 	let hash = 2_166_136_261;
 	for (const character of `${dateIso}:${person.key}`) {
 		hash = Math.imul(hash ^ character.charCodeAt(0), 16_777_619) >>> 0;
 	}
-	return choices[hash % choices.length];
+	return BIRTHDAY_PHRASES[hash % BIRTHDAY_PHRASES.length];
 }
 
 /** Escape external names and phrase text for Chat's legacy markup parser. */
@@ -85,12 +80,11 @@ export function safeChatText(value: string): string {
 export function birthdayMessageText(
 	dateIso: string,
 	person: BirthdayPerson,
-	phrases: string[],
 ): string {
 	const personText = person.chatUserId
 		? `<users/${person.chatUserId}>`
 		: safeChatText(person.name);
-	return `🎂 ${personText} — ${safeChatText(phraseFor(dateIso, person, phrases))}`;
+	return `Parabéns, ${personText}! ${safeChatText(phraseFor(dateIso, person))}... Tem um feliz aniversário! ❤️`;
 }
 
 /** Idempotency marker for successful deliveries only. */
@@ -113,5 +107,3 @@ export async function markBirthdayDelivered(
 		expirationTtl: 8 * 24 * 60 * 60,
 	});
 }
-
-export const defaultBirthdayPhrases = DEFAULT_PHRASES;

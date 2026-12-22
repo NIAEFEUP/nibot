@@ -11,11 +11,9 @@ export interface BirthdayPerson {
 export interface BirthdaySnapshot {
 	dateIso: string;
 	people: BirthdayPerson[];
-	phrases: string[];
 }
 
 export interface BirthdaySnapshotInput {
 	dateIso?: unknown;
 	people?: unknown;
-	phrases?: unknown;
 }

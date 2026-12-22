@@ -38,7 +38,7 @@ export const dailyBirthdaysJob: ScheduledJob = {
 			snapshot.people.map(async (person) => {
 				if (await isBirthdayDelivered(env, now.iso, person.key)) return;
 				const message: ChatTextMessage = {
-					text: birthdayMessageText(now.iso, person, snapshot.phrases),
+					text: birthdayMessageText(now.iso, person),
 					markupSyntax: "MARKUP_SYNTAX_CHAT",
 				};
 				const requestId = `birthday-${now.iso}-${person.key}`;
