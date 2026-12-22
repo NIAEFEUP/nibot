@@ -60,14 +60,13 @@ const cardHtml = (message) =>
 		)
 		.join("\n");
 
-test("registry preserves IDs, validates duplicate commands, and exposes automatic help", async () => {
+test("registry uses consecutive IDs, validates duplicate commands, and exposes automatic help", async () => {
 	const registry = createCommandRegistry(commands);
 	assert.deepEqual(
 		[...registry].map(([id, command]) => [id, command.name]),
 		[
 			[1, "/help"],
-			[4, "/food"],
-			[3, "/schedule"],
+			[2, "/food"],
 		],
 	);
 	assert.throws(
@@ -92,9 +91,10 @@ test("registry preserves IDs, validates duplicate commands, and exposes automati
 		assert.ok(cardHtml(message).includes(`<b>${command.name}</b>`));
 		assert.ok(cardHtml(message).includes(command.description));
 	}
+	assert.doesNotMatch(cardHtml(message), /\/schedule|\/flutter/);
 });
 
-test("interaction dispatcher preserves welcome, mention, removal, unknown and schedule responses", async () => {
+test("interaction dispatcher preserves welcome, mention, removal and unknown responses", async () => {
 	const { env } = testEnv();
 	assert.match(
 		readMessage(
@@ -112,16 +112,12 @@ test("interaction dispatcher preserves welcome, mention, removal, unknown and sc
 		{},
 	);
 	assert.deepEqual(await handleChatEvent(null, env), {});
-	for (const id of [2, 999, true, undefined]) {
+	for (const id of [3, 4, 999, true, undefined]) {
 		assert.match(
 			readMessage(await handleChatEvent(commandEvent(id), env)).fallbackText,
 			/Unknown command/,
 		);
 	}
-	assert.match(
-		readMessage(await handleChatEvent(commandEvent(3), env)).fallbackText,
-		/coming soon/,
-	);
 });
 
 test("commands receive normalized arguments, context and return rich messages", async () => {
@@ -206,7 +202,7 @@ test("food command uses the shared card renderer and responds synchronously", as
 			return new Response('<div class="multirest_meals"></div>');
 		assert.fail(`Unexpected request: ${url}`);
 	});
-	const food = readMessage(await handleChatEvent(commandEvent(4), env));
+	const food = readMessage(await handleChatEvent(commandEvent(2), env));
 	assert.match(cardHtml(food), /Ainda não há/);
 	assert.match(cardHtml(food), /<b>Ementas ainda não publicadas<\/b>/);
 	assert.equal(kv.size, 0);

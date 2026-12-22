@@ -4,7 +4,7 @@ import { buildMealsCard } from "./message";
 import { fetchTodayMenus } from "./service";
 
 export const foodCommand: Command = {
-	id: 4,
+	id: 2,
 	name: "/food",
 	description: "A ementa de hoje (Cantina FEUP + Bar de Minas)",
 	errorTitle: "Ementas indisponíveis",

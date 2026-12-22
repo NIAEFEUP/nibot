@@ -130,6 +130,7 @@ test("scheduled meal posts use Lisbon event time, same HTML card and existing KV
 		JSON.parse(JSON.stringify(buildMealsCard(await fetchTodayMenus(dateIso)))),
 	);
 	assert.match(JSON.stringify(posts[0].body), /<b>Sopa<\/b>/);
+	assert.doesNotMatch(JSON.stringify(posts[0].body), /Sobremesas|Maçã/);
 	assert.equal(kv.get("meals_last_sent_date"), dateIso);
 });
 

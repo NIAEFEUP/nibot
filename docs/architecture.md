@@ -50,7 +50,6 @@ src/
 │   └── notifications.ts       # Delivery and KV deduplication
 ├── features/                  # Feature logic, grouped by responsibility
 │   ├── help/command.ts
-│   ├── schedule/command.ts
 │   └── food/
 │       ├── command.ts         # /food entry point
 │       ├── job.ts             # Daily notification and Lisbon time gate
@@ -99,14 +98,14 @@ error card.
    Add a service, message renderer or provider directory inside the feature when
    its behavior warrants separate files. Choose a unique command name and unused
    numeric ID in the range 1–1000. Keep names and descriptions within Google's
-   50-character limits. ID 2 was retired and should remain reserved.
+   50-character limits. The current IDs are `/help` = 1 and `/food` = 2.
 
    ```ts
    import { createCardMessage, html } from "../../chat/cards";
    import type { Command } from "../../commands/types";
 
    export const pingCommand: Command = {
-       id: 5,
+       id: 3,
        name: "/ping",
        description: "Check whether NI Bot is online",
        execute() {

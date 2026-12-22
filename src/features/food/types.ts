@@ -18,8 +18,6 @@ export interface DayMenu {
 	/** Day the menu belongs to, as `YYYY-MM-DD` (Europe/Lisbon). */
 	dateIso: string;
 	dishes: Dish[];
-	/** Only Multirest publishes these. */
-	desserts?: string[];
 }
 
 /** Null means unpublished; a failure is reported separately. */

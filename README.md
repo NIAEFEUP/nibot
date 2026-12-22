@@ -22,8 +22,7 @@ credential binding.
 | Command     | ID | What it does                     |
 | ----------- | -- | -------------------------------- |
 | `/help`     | 1  | Lists the available commands     |
-| `/food`     | 4  | Shows today's canteen menus      |
-| `/schedule` | 3  | Creates a neet event (coming soon) |
+| `/food`     | 2  | Shows today's canteen menus      |
 
 The command registry in `src/commands/registry.ts` drives dispatch and `/help`.
 Each command lives in its feature directory under `src/features/` and owns its
@@ -80,8 +79,9 @@ Cloudflare configuration. The binding is typed in the generated
 - **Cantina FEUP** — `https://sas.up.pt/ementas/menu.php` (campus 2, establishment
   5), lunch and dinner, Monday to Sunday.
 - **Bar de Minas** — `http://multirest.eu/meals.php?institution=3`, lunch only,
-  current week, Monday to Friday. On 22 December 2026, both `multirest.eu` and
-  `www.multirest.eu` failed HTTPS hostname certificate validation; HTTP returned
+  current week, Monday to Friday; desserts are excluded. On 22 December 2026,
+  both `multirest.eu` and `www.multirest.eu` failed HTTPS hostname certificate
+  validation; HTTP returned
   the expected menu. HTTP provides no transport integrity. Switch to HTTPS when
   the provider fixes its certificate; never disable TLS verification.
 

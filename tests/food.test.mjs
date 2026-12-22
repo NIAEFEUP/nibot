@@ -39,13 +39,32 @@ test("SAS parser extracts sorted dishes, decodes entities, and detects unpublish
 	);
 });
 
-test("Multirest parser isolates dates, sorts dishes and reads desserts", () => {
+test("Multirest parser isolates dates, sorts dishes and excludes desserts", () => {
 	const menu = parseMultirestMenu(multirest, dateIso);
 	assert.deepEqual(menu?.dishes, [
 		{ category: "Sopa", dish: "Sopa de legumes" },
 		{ category: "Carne", dish: "Frango & arroz" },
 	]);
-	assert.deepEqual(menu?.desserts, ["Maçã"]);
+	assert.deepEqual(menu, {
+		source: "multirest",
+		dateIso,
+		dishes: [
+			{ category: "Sopa", dish: "Sopa de legumes" },
+			{ category: "Carne", dish: "Frango & arroz" },
+		],
+	});
+	const card = buildMealsCard({
+		dateIso,
+		sasLunch: null,
+		sasDinner: null,
+		multirest: menu,
+	});
+	assert.doesNotMatch(JSON.stringify(card), /Sobremesas|Maçã/);
+	const dessertOnly = multirest.replace(
+		/<tr><th>(?:Carne|Sopa):<\/th>[\s\S]*?<\/tr>/g,
+		"",
+	);
+	assert.equal(parseMultirestMenu(dessertOnly, dateIso), null);
 	assert.equal(parseMultirestMenu(multirest, "2026-12-22"), null);
 	assert.equal(parseMultirestMenu(multirest, "2026-12-27"), null);
 	assert.throws(() =>
@@ -121,10 +140,9 @@ test("message rendering escapes card HTML, text formatting and links and shows u
 			dishes: [
 				{
 					category: "<b>*Carne*</b>",
-					dish: '<a href="https://evil.example">_click_</a> & `code`',
+					dish: '<a href="https://evil.example">_click_</a> & `code` <img> https://evil.example',
 				},
 			],
-			desserts: ["<img> https://evil.example"],
 		},
 		sasDinner: null,
 		multirest: "error",
