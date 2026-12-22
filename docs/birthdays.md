@@ -92,9 +92,10 @@ column. Use an opaque stable key such as a hashed member ID, not the email.
   `BIRTHDAYS_SPACE_ID` in the Worker to the ID without the `spaces/` prefix.
 - Set `BIRTHDAYS_HMAC_SECRET` as a Cloudflare Worker secret and as an Apps Script
   Script Property with the same value.
-- Keep `BIRTHDAYS_STATE` bound to the existing KV namespace, or create a new
-  namespace and replace the binding ID in `wrangler.jsonc` if the old namespace
-  was deleted.
+- The first Wrangler deployment creates the `BIRTHDAYS_STATE` KV namespace
+  automatically. Wrangler writes the namespace ID into `wrangler.jsonc`; commit
+  that ID for subsequent deployments. Rename the namespace title in Cloudflare
+  to `NIBOT_BIRTHDAYS_STATE` if you want that exact display name.
 - Register `/birthdays` as command ID `3` in Google Chat API configuration.
 - Do not set `BIRTHDAYS_DEV_FORCE` in production.
 

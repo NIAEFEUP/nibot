@@ -171,11 +171,13 @@ The following binding is already in `wrangler.jsonc` and will be created on
 }
 ```
 
-Keep the existing production Worker name and route. `wrangler.jsonc` binds
-`BIRTHDAYS_STATE` to the KV namespace previously used by `APPSTATE`. If that
-namespace was deleted, create a KV namespace in the Cloudflare dashboard and
-replace the ID in `wrangler.jsonc` before deployment. This KV stores the daily
-snapshot and per-person successful-delivery markers.
+Keep the existing production Worker name and route. `wrangler.jsonc` declares
+the `BIRTHDAYS_STATE` KV binding without an ID, so Wrangler will provision the
+namespace on first deployment and write its ID back into the local config. The
+auto-generated namespace title includes the Worker name. After deployment,
+rename its dashboard title to `NIBOT_BIRTHDAYS_STATE` if you want that exact
+display name. The code continues to use the `BIRTHDAYS_STATE` binding. This KV
+stores the daily snapshot and per-person successful-delivery markers.
 
 Configure these values in the Cloudflare dashboard under the Worker’s **Settings
 → Variables and Secrets**:
@@ -203,7 +205,10 @@ npm run deploy
 ```
 
 The `secret put` and final deployment commands modify the Cloudflare environment;
-run these only when ready to deploy the reviewed changes. `BIRTHDAYS_SPACE_ID`
+run these only when ready to deploy the reviewed changes. The first deployment
+also creates the KV namespace automatically. Commit the generated namespace ID
+that Wrangler writes back to `wrangler.jsonc` so later deployments keep targeting
+the same KV. `BIRTHDAYS_SPACE_ID`
 can be a plain Worker variable; the HMAC signing secret must be a secret. The
 Worker binding replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is
 required. Do not set `MEALS_DEV_FORCE` or `BIRTHDAYS_DEV_FORCE` in production.

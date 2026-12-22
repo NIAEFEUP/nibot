@@ -43,8 +43,7 @@
 	},
 	"kv_namespaces": [
 		{
-			"binding": "BIRTHDAYS_STATE",
-			"id": "601fda460b444e1eacf944a39e31746e"
+			"binding": "BIRTHDAYS_STATE"
 		}
 	]
 }
