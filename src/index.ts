@@ -7,10 +7,10 @@ import { runScheduledMealsCheck } from "./cron/meals";
  * Daily menu trigger.
  *
  * Cloudflare cron expressions are UTC, while 10:30 in Porto is 09:30 UTC in
- * winter and 08:30 UTC in summer, so both hours fire and the handler decides
- * whether it is 10:00 locally (see `runScheduledMealsCheck`).
+ * summer and 10:30 UTC in winter, so both hours fire and the handler decides
+ * whether it is 10:30 locally (see `runScheduledMealsCheck`).
  */
-const MEALS_CRON = "30 8,9 * * *";
+const MEALS_CRON = "30 9,10 * * *";
 
 /** Flutter release check trigger. */
 const FLUTTER_CRON = "0 */6 * * *";
@@ -67,16 +67,21 @@ export default {
 	async scheduled(event, env, _ctx): Promise<void> {
 		console.log(
 			"Running scheduled handler at",
-			new Date().toISOString(),
+			new Date(event.scheduledTime).toISOString(),
 			"for cron",
 			event.cron,
 		);
 
 		if (event.cron === MEALS_CRON) {
-			await runScheduledMealsCheck(env);
+			await runScheduledMealsCheck(env, event.scheduledTime);
 			return;
 		}
 
-		await runScheduledFlutterCheck(env);
+		if (event.cron === FLUTTER_CRON) {
+			await runScheduledFlutterCheck(env);
+			return;
+		}
+
+		console.warn("Unknown cron expression:", event.cron);
 	},
 } satisfies ExportedHandler<Env>;

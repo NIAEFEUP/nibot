@@ -1,5 +1,7 @@
 # Copy to `.dev.vars` for local development (never commit real values).
-UNI_WEBHOOK="https://chat.googleapis.com/v1/spaces/AAAA/messages?key=KEY&token=TOKEN"
-MEALS_WEBHOOK="https://chat.googleapis.com/v1/spaces/BBBB/messages?key=KEY&token=TOKEN"
+# Use a service account from the NI Bot Cloud project and dedicated test spaces.
+CHAT_SERVICE_ACCOUNT_JSON='{"client_email":"bot@example.iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----\nREPLACE_ME\n-----END PRIVATE KEY-----\n"}'
+UNI_SPACE_ID="REPLACE_WITH_TEST_SPACE_ID"
+MEALS_SPACE_ID="REPLACE_WITH_TEST_SPACE_ID"
 # Local only: bypasses the 10:30 Europe/Lisbon window check.
 MEALS_DEV_FORCE="1"

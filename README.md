@@ -6,66 +6,102 @@ commands) and runs scheduled jobs.
 ## Getting started
 
 - `direnv allow`, if you're using nix-direnv
-- `nix develop` or `nix-shell`, to start a development shell
+- `nix develop` or `nix-shell`, to start a development shell (Node.js 24)
 - `npm ci`
 - `npm run dev` (runs `wrangler dev --test-scheduled`)
 
+Run `npm run check`, `npm run typecheck` and `npm test` before submitting changes.
+Tests use local HTML fixtures, mocked network requests and an ephemeral test key.
+
 ## Commands
 
-| Command     | What it does                                            |
-| ----------- | ------------------------------------------------------- |
-| `/help`     | Lists the available commands                            |
-| `/flutter`  | Runs the Flutter version check now                      |
-| `/food`     | Shows today's canteen menus                             |
-| `/schedule` | Creates a neet event _(not implemented yet)_             |
+| Command     | What it does                                 |
+| ----------- | -------------------------------------------- |
+| `/help`     | Lists the available commands                 |
+| `/flutter`  | Runs the Flutter version check now           |
+| `/food`     | Shows today's canteen menus                  |
+| `/schedule` | Creates a neet event _(not implemented yet)_ |
 
 Command IDs are assigned in the Chat API Configuration page and matched in
 `src/chat/events.ts` (`help = 1`, `flutter = 2`, `schedule = 3`, `food = 4`).
+Slash commands respond synchronously to Chat interaction events.
 
 ## Scheduled jobs
 
-| Cron           | Job                                                          |
-| -------------- | ------------------------------------------------------------ |
-| `0 */6 * * *`  | Flutter release check (posts only on a new stable release)   |
-| `30 8,9 * * *` | Daily menu at 10:30 Europe/Lisbon                            |
+| Cron (UTC)      | Job                                                       |
+| --------------- | --------------------------------------------------------- |
+| `0 */6 * * *`   | Flutter release check (posts only on a new stable release) |
+| `30 9,10 * * *` | Daily menu at 10:30 Europe/Lisbon                          |
 
-The menu trigger fires twice in UTC because 10:30 in Porto is 09:30 UTC in
-winter and 08:30 UTC in summer; `runScheduledMealsCheck` decides which run is
-the local 10:00 and a KV key (`meals_last_sent_date`) keeps it to one post per
-day.
+The meals trigger fires at 09:30 and 10:30 UTC. Lisbon is UTC+1 in summer and
+UTC+0 in winter. The handler uses the scheduled event timestamp to select the
+10:30 local run, even if execution starts late. The existing KV keys
+`meals_last_sent_date` and `flutter_last_notified_version` are updated after a
+successful delivery. Stable Chat API request IDs also guard against duplicate
+messages during retries or overlapping executions.
 
-## Secrets
+## Google Chat API setup
 
-Set with `wrangler secret put <NAME>` in production, or in `.dev.vars` locally:
+Scheduled notifications are sent as NI Bot through the Google Chat API
+`spaces.messages.create` endpoint using service account OAuth credentials and
+scope `https://www.googleapis.com/auth/chat.bot`. Rich cards are supported.
 
-| Secret             | Purpose                                                        |
-| ------------------ | -------------------------------------------------------------- |
-| `UNI_WEBHOOK`      | Incoming webhook of the UNI space (Flutter check)              |
-| `MEALS_WEBHOOK`    | Incoming webhook of the channel that receives the daily menu   |
-| `MEALS_DEV_FORCE`  | Local-only: `1` skips the 10:30 Lisbon window check            |
+1. In the Google Cloud project hosting NI Bot, ensure the Google Chat API is
+   enabled and the Chat app is configured. Create a dedicated service account
+   in that same project and generate a JSON key, subject to your organization’s
+   service account key policy. The Chat app itself must be a member of both
+   destination spaces. The `chat.bot` scope needs no user consent or domain-wide
+   delegation. See [Google's app authentication guide](https://developers.google.com/workspace/chat/authenticate-authorize-chat-app).
+2. Add NI Bot to the UNI and meals spaces and obtain their IDs from the Chat
+   space URLs or interaction payloads (`spaces/SPACE_ID`). Configure just the
+   `SPACE_ID` portion in each Worker variable: `UNI_SPACE_ID` and
+   `MEALS_SPACE_ID`. They may also be set as Wrangler secrets.
+3. Set the JSON key as a Cloudflare Worker secret, e.g.
+   `npx wrangler secret put CHAT_SERVICE_ACCOUNT_JSON < /path/to/key.json`.
+   Keep the key outside the repository and rotate it according to your policy.
+   Preserve the existing `APPSTATE` KV binding and data when deploying.
+4. Deploy the updated Worker configuration and verify the two UTC meals cron
+   times in Cloudflare. After confirming delivery as NI Bot, remove the old
+   incoming webhooks from Chat and delete the `UNI_WEBHOOK` and `MEALS_WEBHOOK`
+   Worker secrets. Never set `MEALS_DEV_FORCE` in production.
 
-These are typed in `src/env.d.ts`, **not** in `worker-configuration.d.ts`: that
-file is generated by `wrangler types` and silently drops hand-added entries.
+| Worker variable             | Purpose                                      |
+| --------------------------- | -------------------------------------------- |
+| `CHAT_SERVICE_ACCOUNT_JSON` | Secret containing the service account key    |
+| `UNI_SPACE_ID`              | Destination ID for Flutter notifications     |
+| `MEALS_SPACE_ID`            | Destination ID for daily menus               |
+| `MEALS_DEV_FORCE`           | Local-only: `1` bypasses the Lisbon time gate |
+
+These are typed in `src/env.d.ts`. The `worker-configuration.d.ts` file is
+generated by `wrangler types`.
 
 ## Menus
 
 `/food` and the daily post scrape two providers that have no API:
 
-- **Cantina FEUP** — `sas.up.pt/ementas/menu.php` (campus 2, establishment 5),
-  lunch and dinner, Monday to Sunday.
-- **Bar de Minas** — `multirest.eu/meals.php?institution=3`, lunch only, current
-  week, Monday to Friday.
+- **Cantina FEUP** — `https://sas.up.pt/ementas/menu.php` (campus 2, establishment
+  5), lunch and dinner, Monday to Sunday.
+- **Bar de Minas** — `http://multirest.eu/meals.php?institution=3`, lunch only,
+  current week, Monday to Friday. On 22 December 2026, both `multirest.eu` and
+  `www.multirest.eu` failed HTTPS hostname certificate validation; HTTP returned
+  the expected menu. HTTP provides no transport integrity. Switch to HTTPS when
+  the provider fixes its certificate; never disable TLS verification.
 
-Both pages are server-rendered, so `src/meals/*.ts` parse their HTML. If a
-provider changes its markup the parser returns `null` for the day (the message
-just omits that section) and logs the failure, so verify against the live pages
-when changing them.
+The three menu requests run in parallel with an eight-second timeout each.
+The Portuguese output distinguishes unpublished menus from provider and parsing
+errors and retains available menus. The daily job stays quiet when no menu is
+published. External content is escaped for cards and neutralized for Chat text.
 
 ## Testing scheduled jobs locally
 
-```sh
-MEALS_DEV_FORCE=1 npm run dev   # with MEALS_WEBHOOK in .dev.vars
+Copy `.dev.vars.example` to `.dev.vars`, supply local credentials and test space
+IDs, and set `MEALS_DEV_FORCE="1"` to bypass the time gate. Use test spaces to
+avoid sending notifications to production. Start the Worker with `npm run dev`.
 
-curl "http://localhost:8787/__scheduled?cron=30+8+*+*+*"   # menu
-curl "http://localhost:8787/__scheduled?cron=0+*/6+*+*+*"  # flutter
+```sh
+curl --get --data-urlencode 'cron=30 9,10 * * *' http://localhost:8787/__scheduled
+curl --get --data-urlencode 'cron=0 */6 * * *' http://localhost:8787/__scheduled
 ```
+
+The local KV store still deduplicates messages. Automated tests cover the
+production schedule without the development override.

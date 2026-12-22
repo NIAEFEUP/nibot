@@ -42,6 +42,7 @@ export async function verifyChatRequest(req: Request): Promise<boolean> {
 	try {
 		const res = await fetch(
 			`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(token)}`,
+			{ signal: AbortSignal.timeout(5_000) },
 		);
 		if (!res.ok) {
 			return fail(`tokeninfo returned ${res.status}`);

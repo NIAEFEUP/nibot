@@ -1,88 +1,118 @@
-/**
- * Posts a message to a Google Chat space via an incoming webhook.
- *
- * Shared by the scheduled jobs and any command that needs to push a message
- * into a different space than the one the interaction came from. Incoming
- * webhooks accept both plain `text` and rich `cardsV2` payloads.
- *
- * https://developers.google.com/workspace/chat/quickstart/webhooks
- */
-
-/** Message body accepted by an incoming webhook. */
+/** Message body accepted by spaces.messages.create with app authentication. */
 export interface ChatPayload {
-	/** Fallback text, also used in notification previews. */
 	text: string;
-	/** Rich card message. */
 	cardsV2?: unknown[];
 }
 
-/** Hosts a webhook URL is allowed to point at (Google Chat, plus local dev). */
-const ALLOWED_WEBHOOK_HOSTS = new Set([
-	"chat.googleapis.com",
-	"localhost",
-	"127.0.0.1",
-]);
+const TOKEN_URL = "https://oauth2.googleapis.com/token";
+const CHAT_SCOPE = "https://www.googleapis.com/auth/chat.bot";
+const REQUEST_TIMEOUT_MS = 10_000;
 
-/**
- * Parses and allowlists a webhook URL.
- *
- * Returns the normalized URL, or `null` when it is missing, unparsable, not
- * HTTPS (localhost excepted, for `wrangler dev`) or not a known Chat host.
- */
-export function resolveWebhookUrl(rawUrl: string | undefined): string | null {
-	if (!rawUrl) return null;
-
-	try {
-		const url = new URL(rawUrl);
-		const isLocal =
-			url.hostname === "localhost" || url.hostname === "127.0.0.1";
-		const hasAllowedScheme = url.protocol === "https:" || isLocal;
-
-		return ALLOWED_WEBHOOK_HOSTS.has(url.hostname) && hasAllowedScheme
-			? url.toString()
-			: null;
-	} catch {
-		return null;
-	}
+interface ServiceAccount {
+	client_email: string;
+	private_key: string;
 }
 
-export async function postToSpace(
-	webhookUrl: string | undefined,
-	payload: ChatPayload | string,
-	label = "webhook",
-): Promise<boolean> {
-	if (!webhookUrl) {
-		console.warn(`${label} not configured, skipping notification`);
-		return false;
-	}
+function base64Url(bytes: Uint8Array): string {
+	return btoa(String.fromCharCode(...bytes))
+		.replace(/\+/g, "-")
+		.replace(/\//g, "_")
+		.replace(/=+$/, "");
+}
 
-	const target = resolveWebhookUrl(webhookUrl);
-	if (!target) {
-		console.error(`${label} is not an allowed webhook URL, skipping`);
-		return false;
-	}
-
-	const body = typeof payload === "string" ? { text: payload } : payload;
-
-	// The target is a Cloudflare secret set by us, not user input, and it was
-	// allowlisted to chat.googleapis.com by resolveWebhookUrl() above.
-	// pi-lens-ignore: ts-ssrf -- validated + allowlisted webhook URL from a secret
-	const res = await fetch(target, {
+async function getAccessToken(credentials: string): Promise<string> {
+	const account = JSON.parse(credentials) as ServiceAccount;
+	const pem = account.private_key.replace(
+		/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,
+		"",
+	);
+	const key = await crypto.subtle.importKey(
+		"pkcs8",
+		Uint8Array.from(atob(pem), (char) => char.charCodeAt(0)),
+		{ name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+		false,
+		["sign"],
+	);
+	const now = Math.floor(Date.now() / 1000);
+	const encoder = new TextEncoder();
+	const header = base64Url(
+		encoder.encode(JSON.stringify({ alg: "RS256", typ: "JWT" })),
+	);
+	const claims = base64Url(
+		encoder.encode(
+			JSON.stringify({
+				iss: account.client_email,
+				scope: CHAT_SCOPE,
+				aud: TOKEN_URL,
+				iat: now,
+				exp: now + 3600,
+			}),
+		),
+	);
+	const unsigned = `${header}.${claims}`;
+	const signature = await crypto.subtle.sign(
+		"RSASSA-PKCS1-v1_5",
+		key,
+		encoder.encode(unsigned),
+	);
+	const res = await fetch(TOKEN_URL, {
 		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-		},
-		body: JSON.stringify(body),
+		body: new URLSearchParams({
+			grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+			assertion: `${unsigned}.${base64Url(new Uint8Array(signature))}`,
+		}),
+		signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 	});
+	if (!res.ok) throw new Error(`OAuth token request returned ${res.status}`);
+	const token = (await res.json()) as { access_token?: string };
+	if (!token.access_token)
+		throw new Error("OAuth response missing access token");
+	return token.access_token;
+}
 
-	if (!res.ok) {
+/** Sends as NI Bot. A stable request ID also deduplicates concurrent deliveries. */
+export async function postToSpace(
+	env: Env,
+	spaceId: string,
+	payload: ChatPayload | string,
+	requestId: string,
+): Promise<boolean> {
+	if (
+		!spaceId ||
+		!/^[A-Za-z0-9_-]+$/.test(spaceId) ||
+		!env.CHAT_SERVICE_ACCOUNT_JSON
+	) {
 		console.error(
-			`${label} returned ${res.status} ${res.statusText}: ${await res
-				.text()
-				.catch(() => "")}`,
+			"Chat space ID or service account credentials missing or invalid",
 		);
 		return false;
 	}
 
-	return true;
+	try {
+		const token = await getAccessToken(env.CHAT_SERVICE_ACCOUNT_JSON);
+		const url = new URL(
+			`https://chat.googleapis.com/v1/spaces/${spaceId}/messages`,
+		);
+		url.searchParams.set("requestId", requestId);
+		const res = await fetch(url, {
+			method: "POST",
+			headers: {
+				Authorization: `Bearer ${token}`,
+				"Content-Type": "application/json",
+			},
+			body: JSON.stringify(
+				typeof payload === "string" ? { text: payload } : payload,
+			),
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+		});
+		if (!res.ok) {
+			console.error(`Chat message creation returned ${res.status}`);
+			return false;
+		}
+		return true;
+	} catch {
+		// Avoid logging credentials, assertions, access tokens or response bodies.
+		console.error("Chat authentication or message delivery failed");
+		return false;
+	}
 }

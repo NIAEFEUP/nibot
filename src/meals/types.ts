@@ -21,3 +21,6 @@ export interface DayMenu {
 	/** Only Multirest publishes these. */
 	desserts?: string[];
 }
+
+/** Null means unpublished; a failure is reported separately. */
+export type MenuResult = DayMenu | null | "error";

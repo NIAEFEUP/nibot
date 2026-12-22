@@ -11,8 +11,10 @@ export interface FlutterStatus {
 }
 
 export async function fetchFlutterStatus(): Promise<FlutterStatus> {
-	const latestFlutterVersion = await getLatestFlutterStableVersion();
-	const currentVersion = await getCurrentFlutterVersionFromPubspec();
+	const [latestFlutterVersion, currentVersion] = await Promise.all([
+		getLatestFlutterStableVersion(),
+		getCurrentFlutterVersionFromPubspec(),
+	]);
 	return { currentVersion, latestFlutterVersion };
 }
 
@@ -69,7 +71,12 @@ export async function runScheduledFlutterCheck(env: Env): Promise<void> {
 		currentVersion,
 		latestFlutterVersion,
 	);
-	const sent = await postToSpace(env.UNI_WEBHOOK, message, "UNI_WEBHOOK");
+	const sent = await postToSpace(
+		env,
+		env.UNI_SPACE_ID,
+		message,
+		`flutter-${latestFlutterVersion}`,
+	);
 	if (!sent) return;
 	await saveToKV("flutter_last_notified_version", latestFlutterVersion, env);
 }

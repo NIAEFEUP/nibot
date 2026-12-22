@@ -11,11 +11,7 @@ export async function foodCommand(_env: Env): Promise<string> {
 	const now = lisbonNow();
 
 	try {
-		const message = await buildTodayMealsMessage(now.iso);
-		return (
-			message ??
-			"🤷 Ainda não há ementas publicadas para hoje. Tenta mais tarde."
-		);
+		return await buildTodayMealsMessage(now.iso);
 	} catch (err) {
 		console.error("Food menu check failed:", err);
 		return "⚠️ Não consegui obter as ementas agora - tenta mais tarde.";

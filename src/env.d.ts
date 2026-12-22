@@ -10,10 +10,11 @@
  * Set these with `wrangler secret put <NAME>` (or in `.dev.vars` locally).
  */
 interface Env {
-	/** Incoming webhook of the UNI space, used by the Flutter release check. */
-	UNI_WEBHOOK: string;
-	/** Incoming webhook of the space the daily menu is posted to. */
-	MEALS_WEBHOOK: string;
+	/** Service account JSON key from the NI Bot Google Cloud project. */
+	CHAT_SERVICE_ACCOUNT_JSON: string;
+	/** Google Chat space IDs (without the spaces/ prefix). */
+	UNI_SPACE_ID: string;
+	MEALS_SPACE_ID: string;
 	/** Local dev only: `"1"` bypasses the 10:30 Europe/Lisbon window check. */
 	MEALS_DEV_FORCE?: string;
 }

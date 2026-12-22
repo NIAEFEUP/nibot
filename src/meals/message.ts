@@ -1,145 +1,78 @@
 import type { ChatPayload } from "../chat/post";
 import { formatPtShortDate } from "../time";
-import type { DayMenu } from "./types";
+import type { DayMenu, MenuResult } from "./types";
 
-/**
- * Builds the daily menu message for Google Chat.
- *
- * Two renderings share one model:
- * - `buildMealsCardMessage` → a rich Cards v2 message (used by the daily post),
- * - `buildMealsMessage`     → the plain text version (used by `/food`).
- *
- * Chat text syntax is `*bold*` / `_italic_` (single markers), and a message is
- * limited to 4096 characters, so both renderings are size-guarded.
- *
- * https://developers.google.com/workspace/chat/format-messages
- * https://developers.google.com/workspace/chat/api/reference/rest/v1/cards
- */
-
-/** Chat rejects texts over 4096 chars; leave headroom. */
 const MAX_MESSAGE_LENGTH = 3800;
-
-/** How many desserts to show before summarising the rest. */
 const MAX_DESSERTS = 5;
 
-/** Display labels. Purely cosmetic — the scrapers key off the real identifiers. */
-const SOURCE_LABELS = {
-	sas: "Cantina FEUP",
-	multirest: "Bar de Minas",
-} as const;
-
 export interface MealsMessageInput {
-	/** Day the menus belong to, as `YYYY-MM-DD`. */
 	dateIso: string;
-	sasLunch: DayMenu | null;
-	sasDinner: DayMenu | null;
-	multirest: DayMenu | null;
+	sasLunch: MenuResult;
+	sasDinner: MenuResult;
+	multirest: MenuResult;
 }
 
-/** One rendered period, e.g. `Cantina FEUP · Almoço`. */
-interface Period {
-	title: string;
-	label: string;
-	lines: string[];
+function periods(input: MealsMessageInput) {
+	return [
+		{ title: "Cantina FEUP · Almoço", menu: input.sasLunch },
+		{ title: "Cantina FEUP · Jantar", menu: input.sasDinner },
+		{ title: "Bar de Minas · Almoço", menu: input.multirest },
+	];
 }
 
-function dessertSummary(menu: DayMenu | null): string | null {
-	const desserts = menu?.desserts ?? [];
-	if (desserts.length === 0) return null;
-
-	const shown = desserts.slice(0, MAX_DESSERTS);
-	const hidden = desserts.length - shown.length;
-	return `${shown.join(", ")}${hidden > 0 ? `, … (+${hidden})` : ""}`;
+/** Break URL and email syntax so scraped text cannot create automatic links. */
+function disableLinks(value: string): string {
+	return value.replace(/[.:@]/g, "$&\u200b");
 }
 
-function toPeriods(input: MealsMessageInput): Period[] {
-	const periods: Period[] = [];
-
-	const push = (
-		source: keyof typeof SOURCE_LABELS,
-		label: string,
-		menu: DayMenu | null,
-	) => {
-		if (!menu || menu.dishes.length === 0) return;
-
-		const lines = menu.dishes.map(
-			({ category, dish }) => `• *${category}:* ${dish}`,
-		);
-		const desserts = dessertSummary(menu);
-		if (desserts) lines.push(`• *Sobremesas:* ${desserts}`);
-
-		periods.push({
-			title: `${SOURCE_LABELS[source]} · ${label}`,
-			label,
-			lines,
-		});
-	};
-
-	push("sas", "Almoço", input.sasLunch);
-	push("sas", "Jantar", input.sasDinner);
-	push("multirest", "Almoço", input.multirest);
-
-	return periods;
+/** Escape the HTML subset supported by Google Chat card widgets. */
+function escapeCard(value: string): string {
+	return disableLinks(value)
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#39;");
 }
 
-function header(isoDate: string): string {
-	return `🍽️ *Ementas de hoje* — ${formatPtShortDate(isoDate)}`;
+/** Chat text uses Markdown-like markers with no general literal escape. */
+function escapeText(value: string): string {
+	return disableLinks(value)
+		.replace(/\*/g, "∗")
+		.replace(/_/g, "＿")
+		.replace(/~/g, "～")
+		.replace(/`/g, "｀")
+		.replace(/</g, "＜")
+		.replace(/>/g, "＞");
 }
 
-/** Short plain-text fallback used when the message carries a card. */
-function fallbackText(isoDate: string): string {
-	return `🍽️ Ementas de hoje — ${formatPtShortDate(isoDate)}`;
-}
-
-/** One decorated-text widget per dish, so category and dish stay aligned. */
-function sectionWidgets(menu: DayMenu | null): unknown[] {
-	if (!menu) return [];
-
-	const widgets = menu.dishes.map(({ category, dish }) => ({
-		decoratedText: {
-			topLabel: category,
-			text: dish,
-			wrapText: true,
-		},
-	}));
-
-	const desserts = dessertSummary(menu);
-	if (desserts) {
-		widgets.push({
-			decoratedText: {
-				topLabel: "Sobremesas",
-				text: desserts,
-				wrapText: true,
-			},
+function menuLines(menu: DayMenu) {
+	const dishes = [...menu.dishes];
+	const desserts = menu.desserts ?? [];
+	if (desserts.length > 0) {
+		const hidden = desserts.length - MAX_DESSERTS;
+		dishes.push({
+			category: "Sobremesas",
+			dish: `${desserts.slice(0, MAX_DESSERTS).join(", ")}${hidden > 0 ? `, … (+${hidden})` : ""}`,
 		});
 	}
-
-	return widgets;
+	return dishes;
 }
 
-/**
- * Renders the daily post as a Cards v2 message, or `null` when no source has a
- * menu for the day (so callers can stay silent instead of posting an empty one).
- */
+function unavailableMessage(menu: null | "error"): string {
+	return menu === "error"
+		? "⚠️ Não foi possível obter a ementa. Tenta mais tarde."
+		: "Ementa ainda não publicada.";
+}
+
 export function buildMealsCardMessage(
 	input: MealsMessageInput,
 ): ChatPayload | null {
-	const sections: unknown[] = [];
-
-	const pushSection = (title: string, menu: DayMenu | null) => {
-		const widgets = sectionWidgets(menu);
-		if (widgets.length === 0) return;
-		sections.push({ header: title, widgets });
-	};
-
-	pushSection(`${SOURCE_LABELS.sas} · Almoço`, input.sasLunch);
-	pushSection(`${SOURCE_LABELS.sas} · Jantar`, input.sasDinner);
-	pushSection(`${SOURCE_LABELS.multirest} · Almoço`, input.multirest);
-
-	if (sections.length === 0) return null;
-
+	const entries = periods(input);
+	// Keep the daily job quiet when no provider has a published menu.
+	if (!entries.some(({ menu }) => menu && menu !== "error")) return null;
 	return {
-		text: fallbackText(input.dateIso),
+		text: `🍽️ Ementas de hoje — ${formatPtShortDate(input.dateIso)}`,
 		cardsV2: [
 			{
 				cardId: `ementas-${input.dateIso}`,
@@ -148,64 +81,50 @@ export function buildMealsCardMessage(
 						title: "🍽️ Ementas de hoje",
 						subtitle: formatPtShortDate(input.dateIso),
 					},
-					sections,
+					sections: entries.map(({ title, menu }) => ({
+						header: title,
+						widgets:
+							menu && menu !== "error"
+								? menuLines(menu).map(({ category, dish }) => ({
+										decoratedText: {
+											topLabel: escapeCard(category),
+											text: escapeCard(dish),
+											wrapText: true,
+										},
+									}))
+								: [{ textParagraph: { text: unavailableMessage(menu) } }],
+					})),
 				},
 			},
 		],
 	};
 }
 
-/**
- * Renders the daily menu as plain text, or `null` when there is nothing to say.
- * Used by the `/food` command, which replies with text rather than a card.
- */
-export function buildMealsMessage(input: MealsMessageInput): string | null {
-	const periods = toPeriods(input);
-	if (periods.length === 0) return null;
-
-	const blocks = [header(input.dateIso)];
-
-	// The two SAS periods belong to one block; Multirest gets its own section.
-	const sasPeriods = periods.filter((p) =>
-		p.title.startsWith(SOURCE_LABELS.sas),
-	);
-	const otherPeriods = periods.filter(
-		(p) => !p.title.startsWith(SOURCE_LABELS.sas),
-	);
-
-	if (sasPeriods.length > 0) {
+export function buildMealsMessage(input: MealsMessageInput): string {
+	const entries = periods(input);
+	if (entries.every(({ menu }) => menu === null)) {
+		return "🤷 Ainda não há ementas publicadas para hoje. Tenta mais tarde.";
+	}
+	if (entries.every(({ menu }) => menu === "error")) {
+		return "⚠️ Não consegui obter as ementas agora. Tenta mais tarde.";
+	}
+	const blocks = [`🍽️ *Ementas de hoje* — ${formatPtShortDate(input.dateIso)}`];
+	for (const { title, menu } of entries) {
+		const lines =
+			menu && menu !== "error"
+				? menuLines(menu).map(
+						({ category, dish }) =>
+							`• *${escapeText(category)}:* ${escapeText(dish)}`,
+					)
+				: [unavailableMessage(menu)];
+		// Bound each period independently so an oversized dish cannot hide other providers.
+		const maxPeriodLength = Math.floor(
+			(MAX_MESSAGE_LENGTH - 150) / entries.length,
+		);
+		const body = lines.join("\n");
 		blocks.push(
-			[
-				`*${SOURCE_LABELS.sas}*`,
-				...sasPeriods.flatMap((p) => [`_${p.label}_`, ...p.lines, ""]),
-			]
-				.join("\n")
-				.trim(),
+			`*${title}*\n${body.length > maxPeriodLength ? `${body.slice(0, maxPeriodLength - 1)}…` : body}`,
 		);
 	}
-
-	for (const period of otherPeriods) {
-		blocks.push(
-			[
-				`*${SOURCE_LABELS.multirest}*`,
-				`_${period.label}_`,
-				...period.lines,
-			].join("\n"),
-		);
-	}
-
-	const message = blocks.join("\n\n");
-	if (message.length <= MAX_MESSAGE_LENGTH) return message;
-
-	// Last resort: drop the dessert lines (the bulkiest ones) and re-render.
-	const withoutDesserts = message
-		.split("\n")
-		.filter((line) => !line.includes("*Sobremesas:*"))
-		.join("\n");
-
-	if (withoutDesserts.length <= MAX_MESSAGE_LENGTH) return withoutDesserts;
-
-	// Still too long: hard-truncate on a line boundary.
-	const truncated = withoutDesserts.slice(0, MAX_MESSAGE_LENGTH - 2);
-	return `${truncated.slice(0, truncated.lastIndexOf("\n"))}\n…`;
+	return blocks.join("\n\n");
 }

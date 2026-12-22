@@ -1,4 +1,5 @@
 import { toPlainText } from "../time";
+import { fetchMenuHtml } from "./request";
 import type { DayMenu, Dish } from "./types";
 
 /**
@@ -10,6 +11,7 @@ import type { DayMenu, Dish } from "./types";
  * http://multirest.eu/meals.php?institution=3
  */
 
+// HTTPS on both multirest.eu and www.multirest.eu fails hostname validation.
 const MULTIREST_MENU_URL = "http://multirest.eu/meals.php";
 const MULTIREST_INSTITUTION = "3"; // Cafetaria - Restaurante FEUP
 
@@ -60,7 +62,7 @@ function parseDishes(html: string): Dish[] {
 	for (const row of html.matchAll(ROW)) {
 		const label = toPlainText(row[1]).replace(/:$/, "").toLowerCase();
 		const category = CATEGORY_LABELS[label];
-		if (!category) continue; // e.g. the "Sobremesas" row
+		if (typeof category !== "string") continue; // e.g. the "Sobremesas" row
 
 		const link = DISH_LINK.exec(row[2]);
 		const dish = toPlainText(link?.[1] ?? row[2]);
@@ -97,11 +99,23 @@ export function parseMultirestMenu(
 	html: string,
 	dateIso: string,
 ): DayMenu | null {
-	const day = splitDays(html).find((d) => d.dateIso === dateIso);
+	if (!html.includes('class="multirest_meals"') && !html.includes(MEAL_BLOCK)) {
+		throw new Error("Unrecognized Multirest menu page");
+	}
+	const days = splitDays(html);
+	if (html.includes(MEAL_BLOCK) && days.length === 0)
+		throw new Error("Unrecognized Multirest dates");
+	const day = days.find((d) => d.dateIso === dateIso);
 	if (!day) return null;
 
 	const dishes = parseDishes(day.html);
-	if (dishes.length === 0) return null;
+	if (dishes.length === 0) {
+		if (
+			/<table\b[^>]*class="meal_table[^"]*"[^>]*>\s*<\/table>/i.test(day.html)
+		)
+			return null;
+		throw new Error("Unrecognized Multirest day menu");
+	}
 
 	const desserts = parseDesserts(day.html);
 
@@ -117,12 +131,5 @@ export function parseMultirestMenu(
 export async function fetchMultirestMenu(
 	dateIso: string,
 ): Promise<DayMenu | null> {
-	const res = await fetch(buildMultirestUrl());
-	if (!res.ok) {
-		throw new Error(
-			`Multirest menu request failed: ${res.status} ${res.statusText}`,
-		);
-	}
-
-	return parseMultirestMenu(await res.text(), dateIso);
+	return parseMultirestMenu(await fetchMenuHtml(buildMultirestUrl()), dateIso);
 }

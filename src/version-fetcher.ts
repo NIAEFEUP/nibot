@@ -23,10 +23,13 @@ interface FlutterReleasesJSON {
 export async function getLatestFlutterStableVersion(): Promise<string> {
 	const res = await fetch(
 		"https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json",
+		{ signal: AbortSignal.timeout(8_000) },
 	);
 
 	if (!res.ok) {
-		throw new Error(`Failed to fetch releases: {res.status}, {res.statusText}`);
+		throw new Error(
+			`Failed to fetch releases: ${res.status}, ${res.statusText}`,
+		);
 	}
 
 	const data: FlutterReleasesJSON = await res.json();
@@ -51,7 +54,9 @@ interface PubspecYaml {
 export async function getCurrentFlutterVersionFromPubspec(): Promise<string> {
 	const pubspecUrl =
 		"https://raw.githubusercontent.com/NIAEFEUP/uni/refs/heads/develop/packages/uni_app/pubspec.yaml";
-	const pubspecRes = await fetch(pubspecUrl);
+	const pubspecRes = await fetch(pubspecUrl, {
+		signal: AbortSignal.timeout(8_000),
+	});
 	if (!pubspecRes.ok) throw new Error("Failed to fetch pubspec.yaml");
 
 	const pubspecText = await pubspecRes.text();

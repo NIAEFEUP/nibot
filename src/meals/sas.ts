@@ -1,4 +1,5 @@
 import { isoWeekOf, ptMonthNumber, toPlainText } from "../time";
+import { fetchMenuHtml } from "./request";
 import type { DayMenu, Dish, MealPeriod } from "./types";
 
 /**
@@ -97,11 +98,25 @@ function parseDishes(html: string): Dish[] {
  * ("INFORMAÇÃO NÃO DISPONÍVEL") or the requested day is not in the page.
  */
 export function parseSasMenu(html: string, dateIso: string): DayMenu | null {
-	const day = splitDays(html).find((d) => d.dateIso === dateIso);
+	const days = splitDays(html);
+	if (days.length === 0) {
+		if (/INFORMAÇÃO NÃO DISPONÍVEL/i.test(toPlainText(html))) return null;
+		throw new Error("Unrecognized SAS menu page");
+	}
+	const day = days.find((d) => d.dateIso === dateIso);
 	if (!day) return null;
 
 	const dishes = parseDishes(day.html);
-	if (dishes.length === 0) return null;
+	if (dishes.length === 0) {
+		if (
+			/^\s*<div\b[^>]*class=["'][^"']*\brow\b[^"']*["'][^>]*>\s*<\/div>/i.test(
+				day.html,
+			) ||
+			/INFORMAÇÃO NÃO DISPONÍVEL/i.test(toPlainText(day.html))
+		)
+			return null;
+		throw new Error("Unrecognized SAS day menu");
+	}
 
 	return { source: "sas", dateIso, dishes };
 }
@@ -114,10 +129,5 @@ export async function fetchSasMenu(
 	const { week, year } = isoWeekOf(dateIso);
 	const url = buildSasUrl(period, week, year);
 
-	const res = await fetch(url);
-	if (!res.ok) {
-		throw new Error(`SAS menu request failed: ${res.status} ${res.statusText}`);
-	}
-
-	return parseSasMenu(await res.text(), dateIso);
+	return parseSasMenu(await fetchMenuHtml(url), dateIso);
 }
