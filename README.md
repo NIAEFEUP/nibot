@@ -19,15 +19,15 @@ credential binding.
 
 ## Commands
 
-| Command     | What it does                                 |
-| ----------- | -------------------------------------------- |
-| `/help`     | Lists the available commands                 |
-| `/flutter`  | Runs the Flutter version check now           |
-| `/food`     | Shows today's canteen menus                  |
-| `/schedule` | Creates a neet event _(not implemented yet)_ |
+| Command     | ID | What it does                     |
+| ----------- | -- | -------------------------------- |
+| `/help`     | 1  | Lists the available commands     |
+| `/food`     | 4  | Shows today's canteen menus      |
+| `/schedule` | 3  | Creates a neet event (coming soon) |
 
 The command registry in `src/commands/registry.ts` drives dispatch and `/help`.
-Each command owns its ID, description and execution logic. Google Chat requires
+Each command lives in its feature directory under `src/features/` and owns its
+ID, description and execution logic. Google Chat requires
 matching command IDs in its app configuration.
 
 Run `npm run --silent commands:config` to generate the Google Chat command
@@ -36,17 +36,22 @@ for the workflow to add and register a command.
 
 ## Scheduled jobs
 
-| Cron (UTC)      | Job                                                       |
-| --------------- | --------------------------------------------------------- |
-| `0 */6 * * *`   | Flutter release check (posts only on a new stable release) |
-| `30 9,10 * * *` | Daily menu at 10:30 Europe/Lisbon                          |
+| Cron (UTC)      | Job                              |
+| --------------- | -------------------------------- |
+| `30 9,10 * * *` | Daily menu at 10:30 Europe/Lisbon |
 
 The meals trigger fires at 09:30 and 10:30 UTC. Lisbon is UTC+1 in summer and
-UTC+0 in winter. The handler uses the scheduled event timestamp to select the
-10:30 local run, even if execution starts late. The existing KV keys
-`meals_last_sent_date` and `flutter_last_notified_version` are updated after a
-successful delivery. Stable Chat API request IDs also guard against duplicate
-messages during retries or overlapping executions.
+UTC+0 in winter. The job uses the original scheduled event timestamp to select
+the 10:30 local run. The job registry dispatches recognized cron expressions and
+the shared delivery helper updates `meals_last_sent_date` only after a successful
+Chat API response. Stable request IDs guard against duplicate concurrent posts.
+
+## Message format
+
+All user-facing messages are Google Chat Cards v2 with HTML-capable text
+paragraphs, consistent headings and plain-text fallbacks. `/food` and the daily
+notification share the same menu presentation. Dynamic values are escaped by
+the `html` template helper in `src/chat/cards.ts`.
 
 ## Google Chat authentication
 
@@ -61,7 +66,6 @@ service account key or OAuth token is stored in the repository or Worker secrets
 | ------------------------- | -------------------------------------------- |
 | `GOOGLE_CHAT`             | Federated Google Cloud credential binding    |
 | `APPSTATE`                | KV notification state                        |
-| `UNI_SPACE_ID`            | Destination ID for Flutter notifications     |
 | `MEALS_SPACE_ID`          | Destination ID for daily menus               |
 | `MEALS_DEV_FORCE`         | Local-only: `1` bypasses the Lisbon time gate |
 
@@ -84,16 +88,16 @@ Cloudflare configuration. The binding is typed in the generated
 The three menu requests run in parallel with an eight-second timeout each.
 The Portuguese output distinguishes unpublished menus from provider and parsing
 errors and retains available menus. The daily job stays quiet when no menu is
-published. External content is escaped for cards and neutralized for Chat text.
+published. Scraped content is escaped and neutralized so it cannot create HTML
+formatting or unwanted links.
 
 ## Testing scheduled jobs locally
 
-Copy `.dev.vars.example` to `.dev.vars` for local test space IDs and set
+Copy `.dev.vars.example` to `.dev.vars` for a local test space ID and set
 `MEALS_DEV_FORCE="1"` to bypass the time gate. Start the Worker with `npm run dev`.
 
 ```sh
 curl --get --data-urlencode 'cron=30 9,10 * * *' http://localhost:8787/__scheduled
-curl --get --data-urlencode 'cron=0 */6 * * *' http://localhost:8787/__scheduled
 ```
 
 Cloudflare's federated credentials require a deployed Worker identity. Local

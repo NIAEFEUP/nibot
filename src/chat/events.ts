@@ -1,5 +1,6 @@
 /** Routes Google Workspace add-on events and returns synchronous DataActions. */
 import { dispatchCommand } from "../commands/dispatch";
+import { createCardMessage, html, noticeCard } from "./cards";
 import { createMessageAction } from "./message";
 
 interface ChatEvent {
@@ -29,9 +30,20 @@ export async function handleChatEvent(
 	if (!chat) return {};
 
 	if (chat.addedToSpacePayload) {
-		return createMessageAction({
-			text: "Hi, I'm **NI Bot** 👋 Type `/help` to see what I can do.",
-		});
+		return createMessageAction(
+			createCardMessage({
+				id: "welcome",
+				title: "Welcome to NI Bot",
+				fallbackText: "Hi, I'm NI Bot! Type /help to see what I can do.",
+				sections: [
+					{
+						paragraphs: [
+							html`<b>Hi! 👋</b><br>I'm NI Bot. Type <b>/help</b> to see what I can do.`,
+						],
+					},
+				],
+			}),
+		);
 	}
 	if (chat.removedFromSpacePayload) return {};
 
@@ -53,7 +65,9 @@ export async function handleChatEvent(
 		return createMessageAction(message);
 	}
 	if (chat.messagePayload) {
-		return createMessageAction({ text: "Try `/help` to see what I can do." });
+		return createMessageAction(
+			noticeCard("NI Bot", "Try /help to see what I can do."),
+		);
 	}
 	return {};
 }

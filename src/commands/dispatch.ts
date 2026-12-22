@@ -1,3 +1,4 @@
+import { noticeCard } from "../chat/cards";
 import type { ChatPayload } from "../chat/message";
 import { commandRegistry, commands } from "./registry";
 import type { Command, CommandContext } from "./types";
@@ -42,11 +43,11 @@ export async function executeCommand(
 		]);
 	} catch (error) {
 		console.error(`Command ${command.name} failed:`, error);
-		return {
-			text:
-				command.errorMessage ??
-				"⚠️ Couldn't run the command right now - try again later.",
-		};
+		return noticeCard(
+			command.errorTitle ?? "Command unavailable",
+			command.errorMessage ??
+				"Couldn't run the command right now. Try again later.",
+		);
 	} finally {
 		clearTimeout(timer);
 	}
@@ -57,6 +58,10 @@ export async function dispatchCommand(
 	input: CommandInput,
 ): Promise<ChatPayload> {
 	const command = commandRegistry.get(commandId);
-	if (!command) return { text: "Unknown command - try `/help`." };
+	if (!command)
+		return noticeCard(
+			"Unknown command",
+			"Use /help to see the available commands.",
+		);
 	return executeCommand(command, input);
 }

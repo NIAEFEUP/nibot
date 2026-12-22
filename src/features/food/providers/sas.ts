@@ -1,6 +1,7 @@
-import { isoWeekOf, ptMonthNumber, toPlainText } from "../time";
+import { isoWeekOf, ptMonthNumber } from "../../../shared/dates";
+import { toPlainText } from "../../../shared/html";
+import type { DayMenu, Dish, MealPeriod } from "../types";
 import { fetchMenuHtml } from "./request";
-import type { DayMenu, Dish, MealPeriod } from "./types";
 
 /**
  * Scraper for the SAS menu page (Unidade de Alimentação de Engenharia, the unit

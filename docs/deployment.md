@@ -80,7 +80,7 @@ gcloud iam service-accounts create nibot-chat \
 ```
 
 If the service account already exists, use it. It needs no project-wide IAM
-roles for Chat messages. NI Bot must be a member of its destination Chat spaces.
+roles for Chat messages. NI Bot must be a member of the destination Chat space.
 Do not create a service account key or enable domain-wide delegation. The Chat
 API `chat.bot` scope supports app authentication and does not require separate
 Workspace administrator consent. See [Google's app authentication
@@ -134,12 +134,15 @@ The Google-managed add-on service account shown under Connection settings is
 used for inbound request verification. The `nibot-chat` service account created
 above is used for outbound messages on behalf of the same Chat app project.
 
-Add NI Bot to the two destination spaces in Google Chat. Obtain each space ID
-from its resource name `spaces/<SPACE_ID>` or its Chat URL. The slash command IDs
-remain `/help` = 1, `/flutter` = 2, `/schedule` = 3, `/food` = 4. The registry
-generator in [architecture.md](architecture.md#generate-a-google-chat-configuration-fragment)
-can export these definitions if you need to update the descriptions or add more
-commands.
+Add NI Bot to the meals destination space in Google Chat. Obtain its space ID
+from the resource name `spaces/<SPACE_ID>` or its Chat URL. The active slash
+command IDs are `/help` = 1, `/schedule` = 3 and `/food` = 4.
+
+On an existing installation, remove the retired `/flutter` command (ID 2) in
+**Google Chat API → Configuration → Commands** and save. Remove any starter
+prompt referencing that command first. The registry generator in
+[architecture.md](architecture.md#generate-a-google-chat-configuration-fragment)
+can export the complete current set of commands for later synchronization.
 
 ## 4. Configure and deploy Cloudflare
 
@@ -161,16 +164,15 @@ The following binding is already in `wrangler.jsonc` and will be created on
 ```
 
 Keep the existing production Worker name, route, `APPSTATE` KV namespace and its
-stored state. Set `UNI_SPACE_ID` and `MEALS_SPACE_ID` to the corresponding space
-IDs (omit the `spaces/` prefix). These are Worker variables and can be set using
-the Wrangler secret commands, which also preserve them across later deploys.
+stored state. Set `MEALS_SPACE_ID` to the meals space ID (omit the `spaces/` prefix). This
+Worker variable can be set as a Wrangler secret, which preserves it across
+later deployments.
 
 ```sh
 npm ci
 npm run check
 npm run typecheck
 npm test
-npx wrangler secret put UNI_SPACE_ID
 npx wrangler secret put MEALS_SPACE_ID
 npx wrangler deploy --dry-run
 npm run deploy
@@ -179,18 +181,16 @@ npm run deploy
 The `secret put` and final deployment commands modify the Cloudflare environment;
 run these only when ready to deploy the reviewed changes. The Worker binding
 replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is required. Do not set
-`MEALS_DEV_FORCE` in production. Verify the cron expressions in the Worker
-configuration are `0 */6 * * *` and `30 9,10 * * *` in UTC.
+`MEALS_DEV_FORCE` in production. Verify the only cron expression in the Worker configuration is
+`30 9,10 * * *` in UTC. The previous Flutter cron is retired.
 
 ## 5. Verify delivery and clean up
 
 - Invoke `/help` and `/food` in Google Chat. Verify that the Bot
   responds within the interaction deadline, using its current endpoint.
-- Observe the scheduled Flutter check and the next 10:30 Lisbon meal run in
-  Cloudflare Worker logs. Ensure the message appears with NI Bot as its sender
-  and the daily card renders. The Flutter job only sends when a new stable
-  version is available and UNI is behind; a manual `/flutter` check records the
-  latest version as notified, so it may suppress the next scheduled post.
+- Observe the next 10:30 Lisbon meal run in Cloudflare Worker logs. Ensure the
+  message appears with NI Bot as its sender and the HTML-formatted card renders,
+  matching the `/food` interaction card.
 - In failure logs, a federation error indicates the trust provider, the Worker
   identity or service account grant should be checked. A Chat API `403` can also
   mean the app lacks membership in the destination space. A failed delivery
@@ -198,7 +198,8 @@ configuration are `0 */6 * * *` and `30 9,10 * * *` in UTC.
   still be retried.
 - After confirming the new scheduled delivery, delete the unused legacy incoming
   webhooks from Chat and remove obsolete Worker secrets if present:
-  `UNI_WEBHOOK`, `MEALS_WEBHOOK`, and `CHAT_SERVICE_ACCOUNT_JSON`. Use
+  `UNI_SPACE_ID`, `UNI_WEBHOOK`, `MEALS_WEBHOOK`, and
+  `CHAT_SERVICE_ACCOUNT_JSON`. Use
   `npx wrangler secret delete <NAME>` for each existing obsolete secret.
 
 ## Local and staged testing

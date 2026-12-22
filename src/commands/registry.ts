@@ -1,13 +1,11 @@
-import { flutterCommand } from "./flutter";
-import { foodCommand } from "./food";
-import { helpCommand } from "./help";
-import { scheduleCommand } from "./schedule";
+import { foodCommand } from "../features/food/command";
+import { helpCommand } from "../features/help/command";
+import { scheduleCommand } from "../features/schedule/command";
 import type { Command } from "./types";
 
 /** Single source of truth for command discovery and dispatch. */
 export const commands: readonly Command[] = [
 	helpCommand,
-	flutterCommand,
 	foodCommand,
 	scheduleCommand,
 ];

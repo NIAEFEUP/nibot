@@ -1,7 +1,16 @@
-/** Shared message body used by synchronous responses and Chat API requests. */
+/** Cards v2 subset used by NI Bot, with plain-text fallback for notifications. */
 export interface ChatPayload {
-	text: string;
-	cardsV2?: unknown[];
+	fallbackText: string;
+	cardsV2: {
+		cardId: string;
+		card: {
+			header: { title: string; subtitle?: string };
+			sections: {
+				header?: string;
+				widgets: { textParagraph: { text: string } }[];
+			}[];
+		};
+	}[];
 }
 
 /** Google Workspace add-on action for replying to the current interaction. */

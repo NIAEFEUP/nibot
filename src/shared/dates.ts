@@ -1,5 +1,5 @@
 /**
- * Date helpers for the meals feature.
+ * Date helpers for Lisbon time and ISO calendar dates.
  *
  * Cloudflare cron triggers fire in UTC, but the menu is "today" in Porto, so we
  * always reason about the current instant in Europe/Lisbon.
@@ -124,39 +124,4 @@ export function ptMonthNumber(name: string): number | null {
 		(m) => m.normalize("NFD").replace(/[\u0300-\u036f]/g, "") === normalized,
 	);
 	return index === -1 ? null : index + 1;
-}
-
-const NAMED_ENTITIES: Record<string, string> = {
-	amp: "&",
-	lt: "<",
-	gt: ">",
-	quot: '"',
-	apos: "'",
-	nbsp: " ",
-	ordf: "ª",
-	ordm: "º",
-	ndash: "–",
-	mdash: "—",
-	hellip: "…",
-};
-
-/** Decodes the handful of HTML entities that show up in the menu markup. */
-export function decodeEntities(text: string): string {
-	return text.replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, (match, code) => {
-		const entity = String(code);
-		if (entity.startsWith("#x") || entity.startsWith("#X")) {
-			return String.fromCodePoint(Number.parseInt(entity.slice(2), 16));
-		}
-		if (entity.startsWith("#")) {
-			return String.fromCodePoint(Number.parseInt(entity.slice(1), 10));
-		}
-		return NAMED_ENTITIES[entity.toLowerCase()] ?? match;
-	});
-}
-
-/** Strips tags, decodes entities and collapses whitespace. */
-export function toPlainText(html: string): string {
-	return decodeEntities(html.replace(/<[^>]*>/g, " "))
-		.replace(/\s+/g, " ")
-		.trim();
 }
