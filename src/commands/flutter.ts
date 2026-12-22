@@ -1,27 +1,25 @@
-import { buildFlutterStatusMessage, fetchFlutterStatus } from "../cron/flutter";
 import { saveToKV } from "../database";
+import {
+	buildFlutterStatusMessage,
+	FLUTTER_LAST_NOTIFIED_KEY,
+	fetchFlutterStatus,
+} from "../flutter/status";
+import type { Command } from "./types";
 
-/**
- * Manual Flutter version check, triggered by the /flutter command.
- *
- * Mirrors the old manual-check semantics: always report the current status,
- * even when the project is up to date, and mark the latest version as
- * notified so the scheduled check stays quiet until a newer release.
- */
-export async function flutterCommand(env: Env): Promise<string> {
-	try {
-		const status = await fetchFlutterStatus();
-		await saveToKV(
-			"flutter_last_notified_version",
-			status.latestFlutterVersion,
-			env,
-		);
-		return buildFlutterStatusMessage(
-			status.currentVersion,
-			status.latestFlutterVersion,
-		);
-	} catch (err) {
-		console.error("Flutter check failed:", err);
-		return "⚠️ Couldn't check the Flutter version right now - try again later.";
-	}
-}
+export const flutterCommand: Command = {
+	id: 2,
+	name: "/flutter",
+	description: "Run the Flutter version check now",
+	errorMessage:
+		"⚠️ Couldn't check the Flutter version right now - try again later.",
+	async execute({ env, signal }) {
+		const { currentVersion, latestFlutterVersion } =
+			await fetchFlutterStatus(signal);
+		signal.throwIfAborted();
+		// A manual check marks the latest version as notified, as before.
+		await saveToKV(FLUTTER_LAST_NOTIFIED_KEY, latestFlutterVersion, env);
+		return {
+			text: buildFlutterStatusMessage(currentVersion, latestFlutterVersion),
+		};
+	},
+};

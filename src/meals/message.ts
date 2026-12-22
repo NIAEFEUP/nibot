@@ -1,4 +1,4 @@
-import type { ChatPayload } from "../chat/post";
+import type { ChatPayload } from "../chat/message";
 import { formatPtShortDate } from "../time";
 import type { DayMenu, MenuResult } from "./types";
 

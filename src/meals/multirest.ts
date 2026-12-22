@@ -130,6 +130,10 @@ export function parseMultirestMenu(
 /** Fetches the current week's menu and picks `dateIso` out of it. */
 export async function fetchMultirestMenu(
 	dateIso: string,
+	signal?: AbortSignal,
 ): Promise<DayMenu | null> {
-	return parseMultirestMenu(await fetchMenuHtml(buildMultirestUrl()), dateIso);
+	return parseMultirestMenu(
+		await fetchMenuHtml(buildMultirestUrl(), signal),
+		dateIso,
+	);
 }

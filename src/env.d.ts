@@ -10,8 +10,6 @@
  * Set these with `wrangler secret put <NAME>` (or in `.dev.vars` locally).
  */
 interface Env {
-	/** Service account JSON key from the NI Bot Google Cloud project. */
-	CHAT_SERVICE_ACCOUNT_JSON: string;
 	/** Google Chat space IDs (without the spaces/ prefix). */
 	UNI_SPACE_ID: string;
 	MEALS_SPACE_ID: string;

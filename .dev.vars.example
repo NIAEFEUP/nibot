@@ -1,6 +1,6 @@
 # Copy to `.dev.vars` for local development (never commit real values).
-# Use a service account from the NI Bot Cloud project and dedicated test spaces.
-CHAT_SERVICE_ACCOUNT_JSON='{"client_email":"bot@example.iam.gserviceaccount.com","private_key":"-----BEGIN PRIVATE KEY-----\nREPLACE_ME\n-----END PRIVATE KEY-----\n"}'
+# Local command responses work without outbound authentication.
+# Real scheduled deliveries require a deployed Worker with GOOGLE_CHAT configured.
 UNI_SPACE_ID="REPLACE_WITH_TEST_SPACE_ID"
 MEALS_SPACE_ID="REPLACE_WITH_TEST_SPACE_ID"
 # Local only: bypasses the 10:30 Europe/Lisbon window check.

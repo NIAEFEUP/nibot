@@ -27,6 +27,15 @@
 	 * Note: Use secrets to store sensitive data.
 	 * https://developers.cloudflare.com/workers/configuration/secrets/
 	 */
+	"federated_credentials": [
+		{
+			"binding": "GOOGLE_CHAT",
+			"provider": "gcp",
+			"workload_identity_provider": "projects/528130578805/locations/global/workloadIdentityPools/nibot-workers/providers/cloudflare",
+			"service_account": "nibot-chat@nifeup-nibot.iam.gserviceaccount.com",
+			"scopes": ["https://www.googleapis.com/auth/chat.bot"]
+		}
+	],
 	"triggers": {
 		// `0 */6 * * *`  → Flutter release check
 		// `30 9,10 * * *` → daily menu at 10:30 Europe/Lisbon (UTC + DST guard in code)

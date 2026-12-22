@@ -125,9 +125,10 @@ export function parseSasMenu(html: string, dateIso: string): DayMenu | null {
 export async function fetchSasMenu(
 	dateIso: string,
 	period: MealPeriod,
+	signal?: AbortSignal,
 ): Promise<DayMenu | null> {
 	const { week, year } = isoWeekOf(dateIso);
 	const url = buildSasUrl(period, week, year);
 
-	return parseSasMenu(await fetchMenuHtml(url), dateIso);
+	return parseSasMenu(await fetchMenuHtml(url, signal), dateIso);
 }

@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { postToSpace } from "../.test-build/src/chat/post.js";
 import { runScheduledFlutterCheck } from "../.test-build/src/cron/flutter.js";
-import {
-	fetchTodayMenus,
-	runScheduledMealsCheck,
-} from "../.test-build/src/cron/meals.js";
+import { runScheduledMealsCheck } from "../.test-build/src/cron/meals.js";
 import worker from "../.test-build/src/index.js";
 import {
 	buildMealsCardMessage,
@@ -16,6 +14,7 @@ import {
 	parseMultirestMenu,
 } from "../.test-build/src/meals/multirest.js";
 import { fetchSasMenu, parseSasMenu } from "../.test-build/src/meals/sas.js";
+import { fetchTodayMenus } from "../.test-build/src/meals/service.js";
 import { isoWeekOf, lisbonNow } from "../.test-build/src/time.js";
 
 const dateIso = "2026-12-21";
@@ -25,19 +24,6 @@ const multirest = readFileSync(
 	"utf8",
 );
 
-const key = await crypto.subtle.generateKey(
-	{
-		name: "RSASSA-PKCS1-v1_5",
-		modulusLength: 2048,
-		publicExponent: new Uint8Array([1, 0, 1]),
-		hash: "SHA-256",
-	},
-	true,
-	["sign", "verify"],
-);
-const privateKey = Buffer.from(
-	await crypto.subtle.exportKey("pkcs8", key.privateKey),
-).toString("base64");
 function testEnv() {
 	const kv = new Map();
 	return {
@@ -47,10 +33,11 @@ function testEnv() {
 				get: async (name) => kv.get(name),
 				put: async (name, value) => kv.set(name, value),
 			},
-			CHAT_SERVICE_ACCOUNT_JSON: JSON.stringify({
-				client_email: "bot@example.invalid",
-				private_key: `-----BEGIN PRIVATE KEY-----\n${privateKey}\n-----END PRIVATE KEY-----`,
-			}),
+			GOOGLE_CHAT: {
+				fetch: async () => {
+					throw new Error("Unmocked federation request");
+				},
+			},
 			UNI_SPACE_ID: "UNI123",
 			MEALS_SPACE_ID: "FOOD123",
 		},
@@ -182,32 +169,23 @@ test("message rendering escapes card HTML, text formatting and links and shows u
 	);
 });
 
-function mockChat(t, deliveryStatus = 200) {
+function mockChat(t, env, deliveryStatus = 200) {
 	const posts = [];
-	t.mock.method(globalThis, "fetch", async (rawUrl, options) => {
+	t.mock.method(env.GOOGLE_CHAT, "fetch", async (rawUrl, options) => {
 		const url = String(rawUrl);
-		if (url.includes("oauth2.googleapis.com/token")) {
-			const assertion = options.body.get("assertion");
-			const [header, claims, signature] = assertion.split(".");
-			assert.equal(
-				JSON.parse(Buffer.from(claims, "base64url")).scope,
-				"https://www.googleapis.com/auth/chat.bot",
-			);
-			assert.ok(
-				await crypto.subtle.verify(
-					"RSASSA-PKCS1-v1_5",
-					key.publicKey,
-					Buffer.from(signature, "base64url"),
-					new TextEncoder().encode(`${header}.${claims}`),
-				),
-			);
-			return Response.json({ access_token: "test-token" });
-		}
-		if (url.includes("chat.googleapis.com")) {
-			assert.equal(options.headers.Authorization, "Bearer test-token");
-			posts.push({ url, body: JSON.parse(options.body) });
-			return new Response("{}", { status: deliveryStatus });
-		}
+		assert.equal(new URL(url).hostname, "chat.googleapis.com");
+		assert.equal(options.method, "POST");
+		assert.equal(options.headers.Authorization, undefined);
+		assert.ok(options.signal instanceof AbortSignal);
+		posts.push({ url, body: JSON.parse(options.body) });
+		return new Response("{}", { status: deliveryStatus });
+	});
+	t.mock.method(globalThis, "fetch", async (rawUrl) => {
+		const url = String(rawUrl);
+		assert.doesNotMatch(
+			url,
+			/(?:chat|oauth2|sts|iamcredentials)\.googleapis\.com/,
+		);
 		if (url.includes("flutter_infra"))
 			return Response.json({
 				current_release: { stable: "a" },
@@ -222,7 +200,7 @@ function mockChat(t, deliveryStatus = 200) {
 
 test("scheduled dispatch uses event time, skips the wrong trigger and dedupes successful posts", async (t) => {
 	const { env, kv } = testEnv();
-	const posts = mockChat(t);
+	const posts = mockChat(t, env);
 	const scheduled = (cron, instant) =>
 		worker.default.scheduled({ cron, scheduledTime: Date.parse(instant) }, env);
 	await scheduled("unknown", "2026-12-21T10:30:00Z");
@@ -247,11 +225,36 @@ test("scheduled dispatch uses event time, skips the wrong trigger and dedupes su
 
 test("failed Chat delivery leaves both KV keys unset so retry remains possible", async (t) => {
 	const { env, kv } = testEnv();
-	const posts = mockChat(t, 500);
+	const posts = mockChat(t, env, 500);
 	await runScheduledMealsCheck(env, Date.parse("2026-12-21T10:30:00Z"));
 	await runScheduledFlutterCheck(env);
 	assert.equal(kv.size, 0);
 	await runScheduledMealsCheck(env, Date.parse("2026-12-21T10:30:00Z"));
 	assert.equal(posts.length, 3);
 	assert.equal(posts[0].url, posts[2].url);
+});
+
+test("federation rejection and invalid destinations are handled without setting KV", async (t) => {
+	const { env, kv } = testEnv();
+	const posts = mockChat(t, env);
+	assert.equal(
+		await postToSpace(env, "../other", { text: "test" }, "test"),
+		false,
+	);
+	assert.equal(posts.length, 0);
+	assert.equal(
+		await postToSpace(
+			{ ...env, GOOGLE_CHAT: undefined },
+			"FOOD123",
+			{ text: "test" },
+			"test",
+		),
+		false,
+	);
+	t.mock.method(env.GOOGLE_CHAT, "fetch", async () => {
+		throw new Error("gcp_impersonation_denied");
+	});
+	await runScheduledMealsCheck(env, Date.parse("2026-12-21T10:30:00Z"));
+	await runScheduledFlutterCheck(env);
+	assert.equal(kv.size, 0);
 });

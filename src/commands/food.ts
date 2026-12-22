@@ -1,19 +1,13 @@
-import { buildTodayMealsMessage } from "../cron/meals";
+import { buildTodayMealsMessage } from "../meals/service";
 import { lisbonNow } from "../time";
+import type { Command } from "./types";
 
-/**
- * Manual menu lookup, triggered by the /food command.
- *
- * Shares the fetch/format path with the scheduled post, but always answers
- * (no KV dedupe, no time window) and posts into the space the command came from.
- */
-export async function foodCommand(_env: Env): Promise<string> {
-	const now = lisbonNow();
-
-	try {
-		return await buildTodayMealsMessage(now.iso);
-	} catch (err) {
-		console.error("Food menu check failed:", err);
-		return "⚠️ Não consegui obter as ementas agora - tenta mais tarde.";
-	}
-}
+export const foodCommand: Command = {
+	id: 4,
+	name: "/food",
+	description: "A ementa de hoje (Cantina FEUP + Bar de Minas)",
+	errorMessage: "⚠️ Não consegui obter as ementas agora - tenta mais tarde.",
+	async execute({ signal }) {
+		return { text: await buildTodayMealsMessage(lisbonNow().iso, signal) };
+	},
+};

@@ -11,7 +11,11 @@ commands) and runs scheduled jobs.
 - `npm run dev` (runs `wrangler dev --test-scheduled`)
 
 Run `npm run check`, `npm run typecheck` and `npm test` before submitting changes.
-Tests use local HTML fixtures, mocked network requests and an ephemeral test key.
+Tests use local HTML fixtures, mocked network requests and a fake federated
+credential binding.
+
+- [Architecture and adding commands](docs/architecture.md)
+- [Google Cloud and Cloudflare setup](docs/deployment.md)
 
 ## Commands
 
@@ -22,9 +26,13 @@ Tests use local HTML fixtures, mocked network requests and an ephemeral test key
 | `/food`     | Shows today's canteen menus                  |
 | `/schedule` | Creates a neet event _(not implemented yet)_ |
 
-Command IDs are assigned in the Chat API Configuration page and matched in
-`src/chat/events.ts` (`help = 1`, `flutter = 2`, `schedule = 3`, `food = 4`).
-Slash commands respond synchronously to Chat interaction events.
+The command registry in `src/commands/registry.ts` drives dispatch and `/help`.
+Each command owns its ID, description and execution logic. Google Chat requires
+matching command IDs in its app configuration.
+
+Run `npm run --silent commands:config` to generate the Google Chat command
+configuration from the registry. See the [architecture guide](docs/architecture.md)
+for the workflow to add and register a command.
 
 ## Scheduled jobs
 
@@ -40,42 +48,26 @@ UTC+0 in winter. The handler uses the scheduled event timestamp to select the
 successful delivery. Stable Chat API request IDs also guard against duplicate
 messages during retries or overlapping executions.
 
-## Google Chat API setup
+## Google Chat authentication
 
-Scheduled notifications are sent as NI Bot through the Google Chat API
-`spaces.messages.create` endpoint using service account OAuth credentials and
-scope `https://www.googleapis.com/auth/chat.bot`. Rich cards are supported.
+NI Bot verifies inbound Google Workspace add-on events through Google's ID token
+verification endpoint and responds synchronously. For scheduled notifications, the
+Worker uses Cloudflare's `GOOGLE_CHAT` federated credential binding and the Google
+Chat API `spaces.messages.create` endpoint with the `chat.bot` scope. The service
+account identity is obtained through Workload Identity Federation (WIF); no
+service account key or OAuth token is stored in the repository or Worker secrets.
 
-1. In the Google Cloud project hosting NI Bot, ensure the Google Chat API is
-   enabled and the Chat app is configured. Create a dedicated service account
-   in that same project and generate a JSON key, subject to your organization’s
-   service account key policy. The Chat app itself must be a member of both
-   destination spaces. The `chat.bot` scope needs no user consent or domain-wide
-   delegation. See [Google's app authentication guide](https://developers.google.com/workspace/chat/authenticate-authorize-chat-app).
-2. Add NI Bot to the UNI and meals spaces and obtain their IDs from the Chat
-   space URLs or interaction payloads (`spaces/SPACE_ID`). Configure just the
-   `SPACE_ID` portion in each Worker variable: `UNI_SPACE_ID` and
-   `MEALS_SPACE_ID`. Set them using `npx wrangler secret put UNI_SPACE_ID`
-   and `npx wrangler secret put MEALS_SPACE_ID`, or define them in the
-   deployment configuration’s `vars` before deploying.
-3. Set the JSON key as a Cloudflare Worker secret, e.g.
-   `npx wrangler secret put CHAT_SERVICE_ACCOUNT_JSON < /path/to/key.json`.
-   Keep the key outside the repository and rotate it according to your policy.
-   Preserve the existing `APPSTATE` KV binding and data when deploying.
-4. Deploy the updated Worker configuration and verify the two UTC meals cron
-   times in Cloudflare. After confirming delivery as NI Bot, remove the old
-   incoming webhooks from Chat and delete the `UNI_WEBHOOK` and `MEALS_WEBHOOK`
-   Worker secrets. Never set `MEALS_DEV_FORCE` in production.
+| Worker binding / variable | Purpose                                      |
+| ------------------------- | -------------------------------------------- |
+| `GOOGLE_CHAT`             | Federated Google Cloud credential binding    |
+| `APPSTATE`                | KV notification state                        |
+| `UNI_SPACE_ID`            | Destination ID for Flutter notifications     |
+| `MEALS_SPACE_ID`          | Destination ID for daily menus               |
+| `MEALS_DEV_FORCE`         | Local-only: `1` bypasses the Lisbon time gate |
 
-| Worker variable             | Purpose                                      |
-| --------------------------- | -------------------------------------------- |
-| `CHAT_SERVICE_ACCOUNT_JSON` | Secret containing the service account key    |
-| `UNI_SPACE_ID`              | Destination ID for Flutter notifications     |
-| `MEALS_SPACE_ID`            | Destination ID for daily menus               |
-| `MEALS_DEV_FORCE`           | Local-only: `1` bypasses the Lisbon time gate |
-
-These are typed in `src/env.d.ts`. The `worker-configuration.d.ts` file is
-generated by `wrangler types`.
+See the [deployment guide](docs/deployment.md) for the concrete project, IAM and
+Cloudflare configuration. The binding is typed in the generated
+`worker-configuration.d.ts`; deployment variables are typed in `src/env.d.ts`.
 
 ## Menus
 
@@ -96,14 +88,16 @@ published. External content is escaped for cards and neutralized for Chat text.
 
 ## Testing scheduled jobs locally
 
-Copy `.dev.vars.example` to `.dev.vars`, supply local credentials and test space
-IDs, and set `MEALS_DEV_FORCE="1"` to bypass the time gate. Use test spaces to
-avoid sending notifications to production. Start the Worker with `npm run dev`.
+Copy `.dev.vars.example` to `.dev.vars` for local test space IDs and set
+`MEALS_DEV_FORCE="1"` to bypass the time gate. Start the Worker with `npm run dev`.
 
 ```sh
 curl --get --data-urlencode 'cron=30 9,10 * * *' http://localhost:8787/__scheduled
 curl --get --data-urlencode 'cron=0 */6 * * *' http://localhost:8787/__scheduled
 ```
 
-The local KV store still deduplicates messages. Automated tests cover the
-production schedule without the development override.
+Cloudflare's federated credentials require a deployed Worker identity. Local
+scheduled invocations exercise the handlers but cannot deliver authenticated
+messages. The automated tests inject a fake binding and verify the full message
+and KV path without contacting Google Chat. Use a staged deployment with a
+separate trust policy for live testing; see the [deployment guide](docs/deployment.md).

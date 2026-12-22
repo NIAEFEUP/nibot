@@ -53,6 +53,8 @@ export async function verifyChatRequest(req: Request): Promise<boolean> {
 		return fail("tokeninfo request failed");
 	}
 
+	if (!info || typeof info !== "object")
+		return fail("invalid tokeninfo response");
 	if (info.aud !== CHAT_ENDPOINT_URL) {
 		return fail(`unexpected audience: ${info.aud}`);
 	}
@@ -62,7 +64,8 @@ export async function verifyChatRequest(req: Request): Promise<boolean> {
 	if (info.email_verified !== true && info.email_verified !== "true") {
 		return fail("signer email not verified");
 	}
-	if (Number(info.exp) <= Date.now() / 1000) {
+	const expiresAt = Number(info.exp);
+	if (!Number.isFinite(expiresAt) || expiresAt <= Date.now() / 1000) {
 		return fail("token expired");
 	}
 

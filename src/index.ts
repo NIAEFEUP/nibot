@@ -15,24 +15,19 @@ const MEALS_CRON = "30 9,10 * * *";
 /** Flutter release check trigger. */
 const FLUTTER_CRON = "0 */6 * * *";
 
-/** Builds a `__scheduled` test URL, falling back to a relative one. */
-function scheduledTestUrl(baseUrl: string, cron: string): string {
-	try {
-		const target = new URL(baseUrl);
-		target.pathname = "/__scheduled";
-		target.searchParams.set("cron", cron);
-		return target.href;
-	} catch {
-		return `/__scheduled?cron=${encodeURIComponent(cron)}`;
-	}
+/** Local-only scheduled endpoints use the default Wrangler dev port. */
+function scheduledTestUrl(cron: string): string {
+	const target = new URL("http://localhost:8787/__scheduled");
+	target.searchParams.set("cron", cron);
+	return target.href;
 }
 
-function statusPage(requestUrl: string): string {
+function statusPage(): string {
 	return (
 		"nibot is running.\n\n" +
 		'To test the scheduled handlers locally, use "wrangler dev --test-scheduled" and then:\n' +
-		`- menu:    curl "${scheduledTestUrl(requestUrl, MEALS_CRON)}"\n` +
-		`- flutter: curl "${scheduledTestUrl(requestUrl, FLUTTER_CRON)}"`
+		`- menu:    curl "${scheduledTestUrl(MEALS_CRON)}"\n` +
+		`- flutter: curl "${scheduledTestUrl(FLUTTER_CRON)}"`
 	);
 }
 
@@ -58,7 +53,7 @@ export default {
 		}
 
 		if (req.method === "GET") {
-			return new Response(statusPage(req.url));
+			return new Response(statusPage());
 		}
 
 		return new Response("Not found", { status: 404 });
