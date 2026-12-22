@@ -55,7 +55,9 @@ scope `https://www.googleapis.com/auth/chat.bot`. Rich cards are supported.
 2. Add NI Bot to the UNI and meals spaces and obtain their IDs from the Chat
    space URLs or interaction payloads (`spaces/SPACE_ID`). Configure just the
    `SPACE_ID` portion in each Worker variable: `UNI_SPACE_ID` and
-   `MEALS_SPACE_ID`. They may also be set as Wrangler secrets.
+   `MEALS_SPACE_ID`. Set them using `npx wrangler secret put UNI_SPACE_ID`
+   and `npx wrangler secret put MEALS_SPACE_ID`, or define them in the
+   deployment configuration’s `vars` before deploying.
 3. Set the JSON key as a Cloudflare Worker secret, e.g.
    `npx wrangler secret put CHAT_SERVICE_ACCOUNT_JSON < /path/to/key.json`.
    Keep the key outside the repository and rotate it according to your policy.
