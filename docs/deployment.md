@@ -187,6 +187,10 @@ Configure these values in the Cloudflare dashboard under the Worker’s **Settin
 - `BIRTHDAYS_HMAC_SECRET`: a high-entropy secret, also stored in the Apps Script
   project’s Script Properties when the sender is added. Do not commit it.
 
+`keep_vars: true` is set in `wrangler.jsonc` so dashboard-configured plain-text
+variables such as `BIRTHDAYS_SPACE_ID` survive later Wrangler deployments.
+Wrangler secrets are preserved by deploys as well.
+
 The Apps Script snapshot endpoint is `POST /internal/birthdays/snapshot`. It
 accepts only signed payloads, and this Worker does not need Google Sheets API
 access. See [birthday integration](birthdays.md) for the contract and the
