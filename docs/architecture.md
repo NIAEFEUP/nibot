@@ -15,7 +15,7 @@ flowchart TD
   Cron[Cloudflare cron event] --> Jobs[Job registry and dispatcher]
   Jobs --> FeatureJob[Feature scheduled job]
   AppsScript[Apps Script daily snapshot] -->|Signed HMAC JSON| Snapshot[/internal/birthdays/snapshot]
-  Snapshot --> KV[BIRTHDAYS_STATE KV]
+  Snapshot --> KV[NIBOT_BIRTHDAYS_STATE KV]
   KV --> BirthdayJob[09:00 Lisbon birthday job]
   KV --> BirthdayCommand[/birthdays command]
   BirthdayJob --> ChatAPI[Google Chat API]
@@ -200,7 +200,7 @@ for plain-text messages because Google Chat mentions are supported in text.
 
 The daily menu job runs only at 10:30 Lisbon time across daylight saving changes.
 The birthday job runs only at 09:00 Lisbon time from the signed snapshot Apps
-Script cached in `BIRTHDAYS_STATE`. Delivery markers are written per member only
+Script cached in `NIBOT_BIRTHDAYS_STATE`. Delivery markers are written per member only
 after the Chat API confirms the message. The `/birthdays` command reads that same
 date-specific cache. The existing Apps Script is not part of this repository and
 must be updated separately after the Worker integration is verified.

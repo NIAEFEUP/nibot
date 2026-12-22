@@ -43,7 +43,7 @@
 	},
 	"kv_namespaces": [
 		{
-			"binding": "BIRTHDAYS_STATE"
+			"binding": "NIBOT_BIRTHDAYS_STATE"
 		}
 	]
 }

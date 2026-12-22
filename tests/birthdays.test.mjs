@@ -17,7 +17,7 @@ function testEnv() {
 	return {
 		values,
 		env: {
-			BIRTHDAYS_STATE: {
+			NIBOT_BIRTHDAYS_STATE: {
 				get: async (key) => values.get(key) ?? null,
 				put: async (key, value) => values.set(key, value),
 			},

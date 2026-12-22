@@ -27,7 +27,7 @@ export async function saveBirthdaySnapshot(
 	env: Env,
 	snapshot: BirthdaySnapshot,
 ): Promise<void> {
-	await env.BIRTHDAYS_STATE.put(
+	await env.NIBOT_BIRTHDAYS_STATE.put(
 		snapshotKey(snapshot.dateIso),
 		JSON.stringify(snapshot),
 		{
@@ -41,7 +41,7 @@ export async function getBirthdaySnapshot(
 	env: Env,
 	dateIso: string,
 ): Promise<BirthdaySnapshot | null> {
-	const raw = await env.BIRTHDAYS_STATE.get(snapshotKey(dateIso));
+	const raw = await env.NIBOT_BIRTHDAYS_STATE.get(snapshotKey(dateIso));
 	if (!raw) return null;
 	try {
 		const snapshot = JSON.parse(raw) as BirthdaySnapshot;
@@ -94,7 +94,8 @@ export async function isBirthdayDelivered(
 	personKey: string,
 ): Promise<boolean> {
 	return (
-		(await env.BIRTHDAYS_STATE.get(deliveryKey(dateIso, personKey))) === "sent"
+		(await env.NIBOT_BIRTHDAYS_STATE.get(deliveryKey(dateIso, personKey))) ===
+		"sent"
 	);
 }
 
@@ -103,7 +104,7 @@ export async function markBirthdayDelivered(
 	dateIso: string,
 	personKey: string,
 ): Promise<void> {
-	await env.BIRTHDAYS_STATE.put(deliveryKey(dateIso, personKey), "sent", {
+	await env.NIBOT_BIRTHDAYS_STATE.put(deliveryKey(dateIso, personKey), "sent", {
 		expirationTtl: 8 * 24 * 60 * 60,
 	});
 }

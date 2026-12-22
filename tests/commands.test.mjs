@@ -15,7 +15,7 @@ function testEnv() {
 	const values = new Map();
 	return {
 		env: {
-			BIRTHDAYS_STATE: {
+			NIBOT_BIRTHDAYS_STATE: {
 				get: async (key) => values.get(key) ?? null,
 				put: async (key, value) => values.set(key, value),
 			},
@@ -211,7 +211,7 @@ test("food command uses the shared card renderer and responds synchronously", as
 test("birthdays command reads today's cached snapshot", async () => {
 	const { env } = testEnv();
 	const dateIso = lisbonNow().iso;
-	await env.BIRTHDAYS_STATE.put(
+	await env.NIBOT_BIRTHDAYS_STATE.put(
 		`birthdays:snapshot:${dateIso}`,
 		JSON.stringify({
 			dateIso,

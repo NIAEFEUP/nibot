@@ -172,11 +172,11 @@ The following binding is already in `wrangler.jsonc` and will be created on
 ```
 
 Keep the existing production Worker name and route. `wrangler.jsonc` declares
-the `BIRTHDAYS_STATE` KV binding without an ID, so Wrangler will provision the
+the `NIBOT_BIRTHDAYS_STATE` KV binding without an ID, so Wrangler will provision the
 namespace on first deployment and write its ID back into the local config. The
 auto-generated namespace title includes the Worker name. After deployment,
 rename its dashboard title to `NIBOT_BIRTHDAYS_STATE` if you want that exact
-display name. The code continues to use the `BIRTHDAYS_STATE` binding. This KV
+display name. The code uses the `NIBOT_BIRTHDAYS_STATE` binding. This KV
 stores the daily snapshot and per-person successful-delivery markers.
 
 Configure these values in the Cloudflare dashboard under the Worker’s **Settings

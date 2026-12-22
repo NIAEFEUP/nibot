@@ -19,7 +19,7 @@ interface Env {
 	/** HMAC key shared with the Apps Script birthday snapshot sender. */
 	BIRTHDAYS_HMAC_SECRET: string;
 	/** KV snapshot cache and per-person delivery markers. */
-	BIRTHDAYS_STATE: KVNamespace;
+	NIBOT_BIRTHDAYS_STATE: KVNamespace;
 	/** Local dev only: `"1"` bypasses the 09:00 Europe/Lisbon time gate. */
 	BIRTHDAYS_DEV_FORCE?: string;
 }

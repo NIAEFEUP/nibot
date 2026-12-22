@@ -69,7 +69,7 @@ service account key or OAuth token is stored in the repository or Worker secrets
 | ------------------------- | -------------------------------------------- |
 | `GOOGLE_CHAT`             | Federated Google Cloud credential binding    |
 | `MEALS_SPACE_ID`          | Destination ID for daily menus               |
-| `BIRTHDAYS_STATE`         | KV cache for snapshots and per-person delivery markers |
+| `NIBOT_BIRTHDAYS_STATE`   | KV cache for snapshots and per-person delivery markers |
 | `BIRTHDAYS_SPACE_ID`      | Destination ID for birthday announcements    |
 | `BIRTHDAYS_HMAC_SECRET`   | Shared secret for signed Apps Script snapshots |
 | `MEALS_DEV_FORCE`         | Local-only: `1` bypasses the Lisbon time gate |
