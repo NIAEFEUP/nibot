@@ -4,11 +4,11 @@ import type { Command } from "../../commands/types";
 export const helpCommand: Command = {
 	id: 1,
 	name: "/help",
-	description: "Show this message",
+	description: "❓ Explore available commands",
 	execute({ commands }) {
 		return createCardMessage({
 			id: "help",
-			title: "NIFEUP Helper",
+			title: "🧰 NIFEUP",
 			subtitle: "Available commands",
 			fallbackText: `NIFEUP Helper commands: ${commands.map(({ name }) => name).join(", ")}`,
 			sections: [
