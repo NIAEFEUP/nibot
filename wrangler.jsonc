@@ -39,11 +39,5 @@
 	"triggers": {
 		// `30 9,10 * * *` → daily menu at 10:30 Europe/Lisbon (UTC + DST guard in code)
 		"crons": ["30 9,10 * * *"]
-	},
-	"kv_namespaces": [
-		{
-			"binding": "APPSTATE",
-			"id": "601fda460b444e1eacf944a39e31746e"
-		}
-	]
+	}
 }

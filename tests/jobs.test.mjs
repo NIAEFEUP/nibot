@@ -20,14 +20,8 @@ const mealsCron = "30 9,10 * * *";
 const scheduledTime = Date.parse(`${dateIso}T10:30:00Z`);
 
 function testEnv() {
-	const kv = new Map();
 	return {
-		kv,
 		env: {
-			APPSTATE: {
-				get: async (name) => kv.get(name),
-				put: async (name, value) => kv.set(name, value),
-			},
 			GOOGLE_CHAT: {
 				fetch: async () => {
 					throw new Error("Unmocked federation request");
@@ -108,8 +102,8 @@ test("scheduled dispatcher handles shared triggers independently and reports fai
 	assert.deepEqual(seen, [scheduledTime]);
 });
 
-test("scheduled meal posts use Lisbon event time, same HTML card and existing KV deduplication", async (t) => {
-	const { env, kv } = testEnv();
+test("scheduled meal posts use Lisbon event time, same HTML card and stable request ID", async (t) => {
+	const { env } = testEnv();
 	const posts = mockChat(t, env);
 	const run = (cron, instant) =>
 		worker.default.scheduled({ cron, scheduledTime: Date.parse(instant) }, env);
@@ -120,7 +114,7 @@ test("scheduled meal posts use Lisbon event time, same HTML card and existing KV
 	assert.equal(posts.length, 0);
 	await run(mealsCron, `${dateIso}T10:30:00Z`);
 	await run(mealsCron, `${dateIso}T10:30:00Z`);
-	assert.equal(posts.length, 1);
+	assert.equal(posts.length, 2);
 	assert.match(
 		posts[0].url,
 		/spaces\/FOOD123\/messages\?requestId=meals-2026-12-21/,
@@ -129,33 +123,32 @@ test("scheduled meal posts use Lisbon event time, same HTML card and existing KV
 		posts[0].body,
 		JSON.parse(JSON.stringify(buildMealsCard(await fetchTodayMenus(dateIso)))),
 	);
-	assert.match(JSON.stringify(posts[0].body), /<b>Sopa<\/b>/);
-	assert.equal(kv.get("meals_last_sent_date"), dateIso);
+	assert.match(JSON.stringify(posts[0].body), /<b>🍲 Soup:<\/b>/);
+	assert.doesNotMatch(JSON.stringify(posts[0].body), /Sobremesas|Maçã/);
+	assert.equal(posts[1].url, posts[0].url);
 });
 
-test("daily delivery skips completely unavailable menus without storing state", async (t) => {
-	const { env, kv } = testEnv();
+test("daily delivery skips completely unavailable menus", async (t) => {
+	const { env } = testEnv();
 	t.mock.method(globalThis, "fetch", async (url) =>
 		String(url).includes("multirest.eu")
 			? new Response('<div class="multirest_meals"></div>')
 			: new Response("<h3>INFORMAÇÃO NÃO DISPONÍVEL</h3>"),
 	);
 	await worker.default.scheduled({ cron: mealsCron, scheduledTime }, env);
-	assert.equal(kv.size, 0);
 });
 
-test("failed Chat delivery preserves state so scheduled delivery can be retried", async (t) => {
-	const { env, kv } = testEnv();
+test("failed Chat delivery can be retried with the same idempotent request ID", async (t) => {
+	const { env } = testEnv();
 	const posts = mockChat(t, env, 500);
 	await worker.default.scheduled({ cron: mealsCron, scheduledTime }, env);
 	await worker.default.scheduled({ cron: mealsCron, scheduledTime }, env);
-	assert.equal(kv.size, 0);
 	assert.equal(posts.length, 2);
 	assert.equal(posts[0].url, posts[1].url);
 });
 
-test("shared delivery skips preparation for an already delivered state and handles federation rejection", async (t) => {
-	const { env, kv } = testEnv();
+test("shared delivery uses stable request IDs and handles federation rejection", async (t) => {
+	const { env } = testEnv();
 	const posts = mockChat(t, env);
 	const message = noticeCard("Test", "A message");
 	assert.equal(await postToSpace(env, "../other", message, "test"), false);
@@ -171,32 +164,24 @@ test("shared delivery skips preparation for an already delivered state and handl
 	assert.equal(posts.length, 0);
 	const plan = {
 		spaceId: "FOOD123",
-		stateKey: "test_last",
-		stateValue: "1",
 		requestId: "test-1",
 		prepare: async () => message,
 	};
 	await sendScheduledNotification(env, plan);
-	assert.equal(kv.get("test_last"), "1");
-	await sendScheduledNotification(env, {
-		...plan,
-		prepare: async () => {
-			assert.fail("Already delivered notification was prepared");
-		},
-	});
+	await sendScheduledNotification(env, plan);
+	assert.equal(posts.length, 2);
+	assert.equal(posts[0].url, posts[1].url);
 	t.mock.method(env.GOOGLE_CHAT, "fetch", async () => {
 		throw new Error("gcp_impersonation_denied");
 	});
 	await sendScheduledNotification(env, {
 		...plan,
-		stateValue: "2",
-		requestId: "test-2",
+		requestId: "test-1",
 	});
-	assert.equal(kv.get("test_last"), "1");
 });
 
 test("the daily job selects the correct UTC run on both DST transition days", async (t) => {
-	const { env, kv } = testEnv();
+	const { env } = testEnv();
 	const posts = mockChat(t, env);
 	let fixtureSas = sas;
 	let fixtureMultirest = multirest;
@@ -231,6 +216,5 @@ test("the daily job selects the correct UTC run on both DST transition days", as
 			env,
 		);
 		assert.equal(posts.length, before + 1);
-		assert.equal(kv.get("meals_last_sent_date"), iso);
 	}
 });

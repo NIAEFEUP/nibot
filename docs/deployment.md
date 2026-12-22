@@ -136,13 +136,19 @@ above is used for outbound messages on behalf of the same Chat app project.
 
 Add NI Bot to the meals destination space in Google Chat. Obtain its space ID
 from the resource name `spaces/<SPACE_ID>` or its Chat URL. The active slash
-command IDs are `/help` = 1, `/schedule` = 3 and `/food` = 4.
+command IDs are `/help` = 1 and `/food` = 2.
 
-On an existing installation, remove the retired `/flutter` command (ID 2) in
-**Google Chat API → Configuration → Commands** and save. Remove any starter
-prompt referencing that command first. The registry generator in
-[architecture.md](architecture.md#generate-a-google-chat-configuration-fragment)
-can export the complete current set of commands for later synchronization.
+For existing installations, update **Google Chat API → Configuration → Commands**
+when deploying this change. Remove `/flutter` (old ID 2) if present, remove
+`/schedule` (old ID 3), and change `/food` from ID 4 to ID 2. If the console does
+not allow editing an ID, delete and re-add the command. Remove or update any
+starter prompts referencing removed commands. Keep `/help` at ID 1.
+
+Remove any old `/flutter` registration before deploying the Worker, since ID 2
+now dispatches `/food`. Coordinate the `/food` ID change with deployment to
+minimize the interval when the old registration cannot invoke the new handler.
+The registry generator in [architecture.md](architecture.md#generate-a-google-chat-configuration-fragment)
+exports the complete current set of commands for later synchronization.
 
 ## 4. Configure and deploy Cloudflare
 
@@ -163,10 +169,17 @@ The following binding is already in `wrangler.jsonc` and will be created on
 }
 ```
 
-Keep the existing production Worker name, route, `APPSTATE` KV namespace and its
-stored state. Set `MEALS_SPACE_ID` to the meals space ID (omit the `spaces/` prefix). This
+Keep the existing production Worker name and route. The Worker no longer needs
+the `APPSTATE` KV binding. Google Chat deduplicates message creation by the
+stable per-date request ID sent with each scheduled post, so no notification
+state is stored in KV. Set `MEALS_SPACE_ID` to the meals space ID (omit the `spaces/` prefix). This
 Worker variable can be set as a Wrangler secret, which preserves it across
 later deployments.
+
+The next deployment removes the `APPSTATE` binding from the Worker. Cloudflare
+keeps the existing KV namespace as a separate resource; after confirming the
+new Worker is healthy, you can delete that unused namespace in the Cloudflare
+dashboard if you want to clean it up. No namespace data is needed by this code.
 
 ```sh
 npm ci
@@ -194,8 +207,9 @@ replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is required. Do not set
 - In failure logs, a federation error indicates the trust provider, the Worker
   identity or service account grant should be checked. A Chat API `403` can also
   mean the app lacks membership in the destination space. A failed delivery
-  leaves the relevant notification state unchanged, so successful delivery can
-  still be retried.
+  can be retried with the same date-based request ID; Google Chat returns the
+  already-created message if the first request succeeded but its response was
+  lost.
 - After confirming the new scheduled delivery, delete the unused legacy incoming
   webhooks from Chat and remove obsolete Worker secrets if present:
   `UNI_SPACE_ID`, `UNI_WEBHOOK`, `MEALS_WEBHOOK`, and
@@ -205,8 +219,8 @@ replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is required. Do not set
 ## Local and staged testing
 
 The binding has no local OIDC signer. `npm test` injects a fake binding and
-checks request construction, successful delivery and deduplication, HTTP
-failures and federation exceptions. `npm run dev` can exercise the local Worker
+checks request construction, stable request IDs, HTTP failures and federation
+exceptions. `npm run dev` can exercise the local Worker
 but cannot send real federated messages.
 
 For live testing before deploying to production, use a separate deployed

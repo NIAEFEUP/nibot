@@ -11,14 +11,8 @@ import {
 import worker from "../.test-build/src/index.js";
 
 function testEnv() {
-	const kv = new Map();
 	return {
-		kv,
 		env: {
-			APPSTATE: {
-				get: async (name) => kv.get(name),
-				put: async (name, value) => kv.set(name, value),
-			},
 			GOOGLE_CHAT: {
 				fetch: async () => {
 					assert.fail("Commands must respond synchronously");
@@ -60,14 +54,13 @@ const cardHtml = (message) =>
 		)
 		.join("\n");
 
-test("registry preserves IDs, validates duplicate commands, and exposes automatic help", async () => {
+test("registry uses consecutive IDs, validates duplicate commands, and exposes automatic help", async () => {
 	const registry = createCommandRegistry(commands);
 	assert.deepEqual(
 		[...registry].map(([id, command]) => [id, command.name]),
 		[
 			[1, "/help"],
-			[4, "/food"],
-			[3, "/schedule"],
+			[2, "/food"],
 		],
 	);
 	assert.throws(
@@ -90,11 +83,12 @@ test("registry preserves IDs, validates duplicate commands, and exposes automati
 	const message = readMessage(await handleChatEvent(commandEvent("1"), env));
 	for (const command of commands) {
 		assert.ok(cardHtml(message).includes(`<b>${command.name}</b>`));
-		assert.ok(cardHtml(message).includes(command.description));
+		assert.ok(cardHtml(message).includes(html`${command.description}`));
 	}
+	assert.doesNotMatch(cardHtml(message), /\/schedule|\/flutter/);
 });
 
-test("interaction dispatcher preserves welcome, mention, removal, unknown and schedule responses", async () => {
+test("interaction dispatcher preserves welcome, mention, removal and unknown responses", async () => {
 	const { env } = testEnv();
 	assert.match(
 		readMessage(
@@ -112,16 +106,12 @@ test("interaction dispatcher preserves welcome, mention, removal, unknown and sc
 		{},
 	);
 	assert.deepEqual(await handleChatEvent(null, env), {});
-	for (const id of [2, 999, true, undefined]) {
+	for (const id of [3, 4, 999, true, undefined]) {
 		assert.match(
 			readMessage(await handleChatEvent(commandEvent(id), env)).fallbackText,
 			/Unknown command/,
 		);
 	}
-	assert.match(
-		readMessage(await handleChatEvent(commandEvent(3), env)).fallbackText,
-		/coming soon/,
-	);
 });
 
 test("commands receive normalized arguments, context and return rich messages", async () => {
@@ -198,7 +188,7 @@ test("central execution catches synchronous and async errors and aborts exceeded
 });
 
 test("food command uses the shared card renderer and responds synchronously", async (t) => {
-	const { env, kv } = testEnv();
+	const { env } = testEnv();
 	t.mock.method(globalThis, "fetch", async (url) => {
 		if (url.includes("sas.up.pt"))
 			return new Response("<h3>INFORMAÇÃO NÃO DISPONÍVEL</h3>");
@@ -206,10 +196,9 @@ test("food command uses the shared card renderer and responds synchronously", as
 			return new Response('<div class="multirest_meals"></div>');
 		assert.fail(`Unexpected request: ${url}`);
 	});
-	const food = readMessage(await handleChatEvent(commandEvent(4), env));
-	assert.match(cardHtml(food), /Ainda não há/);
-	assert.match(cardHtml(food), /<b>Ementas ainda não publicadas<\/b>/);
-	assert.equal(kv.size, 0);
+	const food = readMessage(await handleChatEvent(commandEvent(2), env));
+	assert.match(cardHtml(food), /Please check back later/);
+	assert.match(cardHtml(food), /<b>Menus not yet published<\/b>/);
 });
 
 test("HTTP endpoint verifies requests before dispatch and rejects invalid tokens", async (t) => {
@@ -234,7 +223,10 @@ test("HTTP endpoint verifies requests before dispatch and rejects invalid tokens
 	assert.equal((await app.fetch(request(false), env)).status, 401);
 	const response = await app.fetch(request(true), env);
 	assert.equal(response.status, 200);
-	assert.match(readMessage(await response.json()).fallbackText, /NI Bot/);
+	assert.match(
+		readMessage(await response.json()).fallbackText,
+		/NIFEUP Helper/,
+	);
 	expiresAt = "invalid";
 	assert.equal((await app.fetch(request(true), env)).status, 401);
 });

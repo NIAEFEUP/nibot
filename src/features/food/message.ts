@@ -3,16 +3,25 @@ import type { ChatPayload } from "../../chat/message";
 import { formatPtShortDate } from "../../shared/dates";
 import type { DailyMenus, DayMenu } from "./types";
 
-const MAX_DESSERTS = 5;
 // Three sections share the 32 KB Chat message budget. Reserve room for JSON,
 // card metadata and the plain-text fallback, even if a scraper returns huge text.
 const MAX_SECTION_BYTES = 7_000;
 
+const CATEGORY_DISPLAY: Record<string, { emoji: string; label: string }> = {
+	sopa: { emoji: "🍲", label: "Soup" },
+	carne: { emoji: "🥩", label: "Meat" },
+	pescado: { emoji: "🐟", label: "Fish" },
+	peixe: { emoji: "🐟", label: "Fish" },
+	vegetariano: { emoji: "🌱", label: "Vegetarian" },
+	horticola: { emoji: "🥬", label: "Vegetables" },
+	dieta: { emoji: "🥗", label: "Diet" },
+};
+
 function mealPeriods(menus: DailyMenus) {
 	return [
-		{ header: "Cantina FEUP · Almoço", menu: menus.sasLunch },
-		{ header: "Cantina FEUP · Jantar", menu: menus.sasDinner },
-		{ header: "Bar de Minas · Almoço", menu: menus.multirest },
+		{ header: "Bar de Minas · Lunch", menu: menus.multirest },
+		{ header: "Cantina FEUP · Lunch", menu: menus.sasLunch },
+		{ header: "Cantina FEUP · Dinner", menu: menus.sasDinner },
 	];
 }
 
@@ -24,33 +33,34 @@ export function hasPublishedMenu(menus: DailyMenus): boolean {
 
 function unavailableMessage(menu: null | "error"): string {
 	return menu === "error"
-		? html`<b>⚠️ Ementa indisponível</b><br>Não foi possível obter a ementa. Tenta mais tarde.`
-		: html`<i>Ementa ainda não publicada.</i>`;
+		? html`<b>⚠️ Menu Unavailable</b><br>I couldn't fetch the menu. Please try again later.`
+		: html`<i>Menu not yet published.</i>`;
 }
 
 function shorten(value: string, limit: number): string {
 	return value.length > limit ? `${value.slice(0, limit)}…` : value;
 }
 
-function dishParagraph(menu: DayMenu): string {
-	const dishes = [...menu.dishes];
-	const desserts = menu.desserts ?? [];
-	if (desserts.length > 0) {
-		const hidden = desserts.length - MAX_DESSERTS;
-		dishes.push({
-			category: "Sobremesas",
-			dish: `${desserts.slice(0, MAX_DESSERTS).join(", ")}${hidden > 0 ? `, … (+${hidden})` : ""}`,
-		});
-	}
+function displayCategory(category: string): string {
+	const key = category
+		.trim()
+		.replace(/:$/, "")
+		.normalize("NFD")
+		.replace(/[\u0300-\u036f]/g, "")
+		.toLocaleLowerCase("pt-PT");
+	const display = CATEGORY_DISPLAY[key];
+	return display ? `${display.emoji} ${display.label}` : `🍽️ ${category}`;
+}
 
+function dishParagraph(menu: DayMenu): string {
 	const paragraphs: string[] = [];
 	const encoder = new TextEncoder();
 	let bytes = 0;
-	for (const { category, dish } of dishes) {
-		const paragraph = html`<b>${shorten(category, 100)}</b>: ${shorten(dish, 500)}`;
+	for (const { category, dish } of menu.dishes) {
+		const paragraph = html`<b>${displayCategory(shorten(category, 100))}:</b> ${shorten(dish, 500)}`;
 		const size = encoder.encode(JSON.stringify(paragraph)).byteLength + 32;
 		if (bytes + size > MAX_SECTION_BYTES) {
-			paragraphs.push(html`<i>… Outros pratos disponíveis na ementa.</i>`);
+			paragraphs.push(html`<i>… More dishes available in the menu.</i>`);
 			break;
 		}
 		paragraphs.push(paragraph);
@@ -66,16 +76,16 @@ export function buildMealsCard(menus: DailyMenus): ChatPayload {
 	const allUnpublished = periods.every(({ menu }) => menu === null);
 	const allFailed = periods.every(({ menu }) => menu === "error");
 	const fallbackText = allUnpublished
-		? "Ainda não há ementas publicadas para hoje. Tenta mais tarde."
+		? "Menu not yet published. Please check back later."
 		: allFailed
-			? "Não consegui obter as ementas agora. Tenta mais tarde."
-			: `Ementas de hoje — ${date}`;
+			? "I couldn't fetch the menu. Please try again later."
+			: `Menu for today — ${date}`;
 	const sections =
 		allUnpublished || allFailed
 			? [
 					{
 						paragraphs: [
-							html`<b>${allUnpublished ? "Ementas ainda não publicadas" : "Ementas indisponíveis"}</b><br>${fallbackText}`,
+							html`<b>${allUnpublished ? "Menus not yet published" : "Menus unavailable"}</b><br>${fallbackText}`,
 						],
 					},
 				]
@@ -88,7 +98,7 @@ export function buildMealsCard(menus: DailyMenus): ChatPayload {
 				}));
 	return createCardMessage({
 		id: `ementas-${menus.dateIso}`,
-		title: "🍽️ Ementas de hoje",
+		title: "🍽️ Today's Menus",
 		subtitle: date,
 		fallbackText,
 		sections,

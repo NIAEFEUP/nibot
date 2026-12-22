@@ -1,14 +1,9 @@
 import { foodCommand } from "../features/food/command";
 import { helpCommand } from "../features/help/command";
-import { scheduleCommand } from "../features/schedule/command";
 import type { Command } from "./types";
 
 /** Single source of truth for command discovery and dispatch. */
-export const commands: readonly Command[] = [
-	helpCommand,
-	foodCommand,
-	scheduleCommand,
-];
+export const commands: readonly Command[] = [helpCommand, foodCommand];
 
 export function createCommandRegistry(
 	definitions: readonly Command[],
