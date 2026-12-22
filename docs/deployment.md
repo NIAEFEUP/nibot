@@ -1,0 +1,216 @@
+# Deploy NI Bot with keyless Google Chat authentication
+
+The production Worker runs in Cloudflare and posts scheduled messages through
+the Google Chat API as NI Bot. Cloudflare's federated credential binding uses
+Workload Identity Federation and impersonates a dedicated service account in the
+Chat app's Google Cloud project. Service account keys stay disabled.
+
+The `federated_credentials` binding is a Cloudflare Workers beta feature.
+This repository uses Wrangler 4.177.0 or later within major version 4, with the
+resolved version pinned in `package-lock.json`. The binding and Google Cloud
+provider configuration are described in [Cloudflare's Google Cloud integration
+guide](https://developers.cloudflare.com/workers/configuration/federated-credentials/google-cloud/).
+
+## 1. Gather the values
+
+The repository's `wrangler.jsonc` already specifies these non-secret values.
+
+| Item | Value |
+| --- | --- |
+| Google Cloud project ID | `nifeup-nibot` |
+| Google Cloud project number | `528130578805` |
+| Service account ID | `nibot-chat` |
+| Service account email | `nibot-chat@nifeup-nibot.iam.gserviceaccount.com` |
+| Workload identity pool | `nibot-workers` |
+| OIDC provider ID | `cloudflare` |
+| Cloudflare Worker name | `nibot` |
+| Federated binding | `GOOGLE_CHAT` |
+| OAuth scope | `https://www.googleapis.com/auth/chat.bot` |
+
+In the Cloudflare dashboard, find the 32-character account ID of the account
+that owns `nibot`. Obtain the immutable Worker ID from the
+[Cloudflare Worker identity lookup instructions](https://developers.cloudflare.com/workers/configuration/federated-credentials/oidc-identity/#find-your-account-id-and-worker-id).
+The Worker ID is different from the Worker name and version ID.
+
+For example, with a Cloudflare API token permitted to read Workers scripts and
+`jq` installed, use the following read-only Bash commands. Enter the token at
+the prompt; it is only needed for the lookup and is never a Worker secret.
+
+```bash
+read -rp 'Cloudflare account ID: ' CF_ACCOUNT_ID
+read -rsp 'Cloudflare API token (Workers read): ' CF_LOOKUP_TOKEN
+printf '\n'
+CF_WORKER_ID=$(curl --fail-with-body --silent --show-error \
+  "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/workers/nibot" \
+  --header "Authorization: Bearer $CF_LOOKUP_TOKEN" | jq -er '.result.id')
+unset CF_LOOKUP_TOKEN
+printf 'Worker ID: %s\n' "$CF_WORKER_ID"
+```
+
+Keep `CF_ACCOUNT_ID` and `CF_WORKER_ID` set in the terminal for the next steps.
+If you already know the IDs, set them directly in Bash instead.
+
+## 2. Configure Google Cloud
+
+Sign in to `gcloud` as a user authorized to enable APIs, create a service
+account and configure Workload Identity Federation in the project.
+Run the following commands, each with the specified project so they cannot affect
+another project due to your default gcloud configuration.
+
+```bash
+gcloud auth login
+GCP_PROJECT_ID=nifeup-nibot
+GCP_PROJECT_NUMBER=$(gcloud projects describe "$GCP_PROJECT_ID" --format='value(projectNumber)')
+printf 'Project number: %s\n' "$GCP_PROJECT_NUMBER"
+```
+
+The printed project number must be `528130578805`, which matches the Chat app
+connection service account and the committed federated binding. Correct the
+provider path in `wrangler.jsonc` if the project number differs.
+
+### Enable APIs and create the service account
+
+```bash
+gcloud services enable chat.googleapis.com iam.googleapis.com \
+  sts.googleapis.com iamcredentials.googleapis.com \
+  --project="$GCP_PROJECT_ID"
+
+gcloud iam service-accounts create nibot-chat \
+  --display-name='NI Bot Chat delivery' --project="$GCP_PROJECT_ID"
+```
+
+If the service account already exists, use it. It needs no project-wide IAM
+roles for Chat messages. NI Bot must be a member of its destination Chat spaces.
+Do not create a service account key or enable domain-wide delegation. The Chat
+API `chat.bot` scope supports app authentication and does not require separate
+Workspace administrator consent. See [Google's app authentication
+guide](https://developers.google.com/workspace/chat/authenticate-authorize-chat-app).
+
+### Create the identity pool and OIDC provider
+
+```bash
+gcloud iam workload-identity-pools create nibot-workers \
+  --project="$GCP_PROJECT_ID" --location=global \
+  --display-name='NI Bot Cloudflare Workers'
+
+gcloud iam workload-identity-pools providers create-oidc cloudflare \
+  --project="$GCP_PROJECT_ID" --location=global \
+  --workload-identity-pool=nibot-workers \
+  --display-name='NI Bot Cloudflare federated credentials' \
+  --issuer-uri="https://oidc.cloudflare.com/accounts/$CF_ACCOUNT_ID/federated" \
+  --attribute-mapping='google.subject=assertion.sub' \
+  --attribute-condition="assertion.sub == 'worker:$CF_WORKER_ID' && assertion.execution == 'deployed'"
+```
+
+The provider uses Google's default audience for the provider resource path.
+Keep the `/federated` issuer suffix and exact deployed-Worker condition. This
+restricts trust to the configured Worker, including when a new version of that
+Worker is deployed. The production provider rejects previews.
+
+### Grant the Worker access to the service account
+
+```bash
+gcloud iam service-accounts add-iam-policy-binding \
+  "nibot-chat@$GCP_PROJECT_ID.iam.gserviceaccount.com" \
+  --project="$GCP_PROJECT_ID" \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principal://iam.googleapis.com/projects/$GCP_PROJECT_NUMBER/locations/global/workloadIdentityPools/nibot-workers/subject/worker:$CF_WORKER_ID"
+```
+
+The binding is on the dedicated service account. Cloudflare exchanges its
+Worker identity for a short-lived access token for this account, with the
+configured `chat.bot` scope. If an organization policy blocks identity pools or
+these IAM grants, ask the project or organization administrator for the specific
+federated identity access. Key creation can remain blocked.
+
+## 3. Verify Google Chat app configuration
+
+Under **APIs & Services → Google Chat API → Configuration**, confirm that NI Bot
+is active, supports groups/spaces as required, and is configured as a Google
+Workspace add-on with the existing HTTPS interaction endpoint
+`https://nibot.niaefeup.pt/chat/events`.
+
+The Google-managed add-on service account shown under Connection settings is
+used for inbound request verification. The `nibot-chat` service account created
+above is used for outbound messages on behalf of the same Chat app project.
+
+Add NI Bot to the two destination spaces in Google Chat. Obtain each space ID
+from its resource name `spaces/<SPACE_ID>` or its Chat URL. The slash command IDs
+remain `/help` = 1, `/flutter` = 2, `/schedule` = 3, `/food` = 4. The registry
+generator in [architecture.md](architecture.md#generate-a-google-chat-configuration-fragment)
+can export these definitions if you need to update the descriptions or add more
+commands.
+
+## 4. Configure and deploy Cloudflare
+
+The following binding is already in `wrangler.jsonc` and will be created on
+`nibot` by Wrangler during deployment.
+
+```json
+{
+  "federated_credentials": [
+    {
+      "binding": "GOOGLE_CHAT",
+      "provider": "gcp",
+      "workload_identity_provider": "projects/528130578805/locations/global/workloadIdentityPools/nibot-workers/providers/cloudflare",
+      "service_account": "nibot-chat@nifeup-nibot.iam.gserviceaccount.com",
+      "scopes": ["https://www.googleapis.com/auth/chat.bot"]
+    }
+  ]
+}
+```
+
+Keep the existing production Worker name, route, `APPSTATE` KV namespace and its
+stored state. Set `UNI_SPACE_ID` and `MEALS_SPACE_ID` to the corresponding space
+IDs (omit the `spaces/` prefix). These are Worker variables and can be set using
+the Wrangler secret commands, which also preserve them across later deploys.
+
+```sh
+npm ci
+npm run check
+npm run typecheck
+npm test
+npx wrangler secret put UNI_SPACE_ID
+npx wrangler secret put MEALS_SPACE_ID
+npx wrangler deploy --dry-run
+npm run deploy
+```
+
+The `secret put` and final deployment commands modify the Cloudflare environment;
+run these only when ready to deploy the reviewed changes. The Worker binding
+replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is required. Do not set
+`MEALS_DEV_FORCE` in production. Verify the cron expressions in the Worker
+configuration are `0 */6 * * *` and `30 9,10 * * *` in UTC.
+
+## 5. Verify delivery and clean up
+
+- Invoke `/help` and `/food` in Google Chat. Verify that the Bot
+  responds within the interaction deadline, using its current endpoint.
+- Observe the scheduled Flutter check and the next 10:30 Lisbon meal run in
+  Cloudflare Worker logs. Ensure the message appears with NI Bot as its sender
+  and the daily card renders. The Flutter job only sends when a new stable
+  version is available and UNI is behind; a manual `/flutter` check records the
+  latest version as notified, so it may suppress the next scheduled post.
+- In failure logs, a federation error indicates the trust provider, the Worker
+  identity or service account grant should be checked. A Chat API `403` can also
+  mean the app lacks membership in the destination space. A failed delivery
+  leaves the relevant notification state unchanged, so successful delivery can
+  still be retried.
+- After confirming the new scheduled delivery, delete the unused legacy incoming
+  webhooks from Chat and remove obsolete Worker secrets if present:
+  `UNI_WEBHOOK`, `MEALS_WEBHOOK`, and `CHAT_SERVICE_ACCOUNT_JSON`. Use
+  `npx wrangler secret delete <NAME>` for each existing obsolete secret.
+
+## Local and staged testing
+
+The binding has no local OIDC signer. `npm test` injects a fake binding and
+checks request construction, successful delivery and deduplication, HTTP
+failures and federation exceptions. `npm run dev` can exercise the local Worker
+but cannot send real federated messages.
+
+For live testing before deploying to production, use a separate deployed
+staging Worker or Cloudflare Preview with a separate IAM trust provider and
+service account in the same Chat app project, plus dedicated test spaces. The
+immutable staging Worker ID or exact preview identity must match its own trust
+condition; production trust deliberately rejects staging and preview identities.
+See [Cloudflare's preview and local testing guide](https://developers.cloudflare.com/workers/configuration/federated-credentials/oidc-identity/#previews).

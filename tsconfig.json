@@ -37,5 +37,6 @@
 		/* Skip type checking all .d.ts files. */
 		"skipLibCheck": true,
 		"types": ["./worker-configuration.d.ts"]
-	}
+	},
+	"include": ["src/**/*.ts", "worker-configuration.d.ts"]
 }

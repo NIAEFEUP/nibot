@@ -1,9 +1,18 @@
-export function helpCommand(): string {
-	return [
-		"**NI Bot - commands**",
-		"",
-		"• `/help` - show this message",
-		"• `/flutter` - run the Flutter version check now",
-		"• `/schedule` - create a neet event _(coming soon)_",
-	].join("\n");
-}
+import type { Command } from "./types";
+
+export const helpCommand: Command = {
+	id: 1,
+	name: "/help",
+	description: "Show this message",
+	execute({ commands }) {
+		return {
+			text: [
+				"**NI Bot - commands**",
+				"",
+				...commands.map(
+					({ name, description }) => `• \`${name}\` - ${description}`,
+				),
+			].join("\n"),
+		};
+	},
+};

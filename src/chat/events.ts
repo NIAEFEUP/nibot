@@ -1,49 +1,23 @@
-/**
- * Dispatches Google Chat interaction events (Google Workspace add-on format)
- * and builds the DataActions response that makes Chat post a message.
- *
- * The add-on event object carries a top-level `chat` key whose payload field
- * depends on the trigger. New Chat apps (created after July 2025) receive this
- * format, and must respond with DataActions instead of a raw Message.
- *
- * https://developers.google.com/workspace/chat/receive-respond-interactions
- * https://developers.google.com/workspace/chat/commands
- */
+/** Routes Google Workspace add-on events and returns synchronous DataActions. */
+import { dispatchCommand } from "../commands/dispatch";
+import { createMessageAction } from "./message";
 
-import { flutterCommand } from "../commands/flutter";
-import { helpCommand } from "../commands/help";
-import { scheduleCommand } from "../commands/schedule";
-
-// Command IDs as registered in the Chat API Configuration page.
-const HELP_COMMAND_ID = 1;
-const FLUTTER_COMMAND_ID = 2;
-const SCHEDULE_COMMAND_ID = 3;
-
-/** Minimal typing for the parts of the add-on event object we use. */
 interface ChatEvent {
 	chat?: {
+		user?: { name?: string };
 		addedToSpacePayload?: unknown;
 		removedFromSpacePayload?: unknown;
 		messagePayload?: unknown;
 		appCommandPayload?: {
-			appCommandMetadata?: {
-				appCommandId?: number;
-				appCommandType?: string;
+			appCommandMetadata?: { appCommandId?: number | string };
+			space?: { name?: string };
+			thread?: { name?: string };
+			message?: {
+				argumentText?: string;
+				text?: string;
+				thread?: { name?: string };
 			};
 		};
-	};
-}
-
-/** Builds the DataActions response that posts `text` in the space. */
-function createMessage(text: string): Record<string, unknown> {
-	return {
-		hostAppDataAction: {
-			chatDataAction: {
-				createMessageAction: {
-					message: { text },
-				},
-			},
-		},
 	};
 }
 
@@ -52,43 +26,34 @@ export async function handleChatEvent(
 	env: Env,
 ): Promise<Record<string, unknown>> {
 	const chat = (body as ChatEvent | null)?.chat;
-	if (!chat) {
-		return {};
-	}
+	if (!chat) return {};
 
-	// A user added the app to a space: say hello.
 	if (chat.addedToSpacePayload) {
-		return createMessage(
-			"Hi, I'm **NI Bot** 👋 Type `/help` to see what I can do.",
-		);
+		return createMessageAction({
+			text: "Hi, I'm **NI Bot** 👋 Type `/help` to see what I can do.",
+		});
 	}
+	if (chat.removedFromSpacePayload) return {};
 
-	// The app was removed from a space: nothing to respond to.
-	if (chat.removedFromSpacePayload) {
-		return {};
+	const payload = chat.appCommandPayload;
+	if (payload) {
+		const id = payload.appCommandMetadata?.appCommandId;
+		const commandId =
+			typeof id === "number" || typeof id === "string"
+				? Number(id)
+				: Number.NaN;
+		const text = payload.message?.argumentText ?? payload.message?.text;
+		const message = await dispatchCommand(commandId, {
+			env,
+			arguments: typeof text === "string" ? text : "",
+			spaceName: payload.space?.name,
+			threadName: payload.thread?.name ?? payload.message?.thread?.name,
+			userName: chat.user?.name,
+		});
+		return createMessageAction(message);
 	}
-
-	// A user invoked a slash command or quick command.
-	if (chat.appCommandPayload) {
-		const commandId = Number(
-			chat.appCommandPayload.appCommandMetadata?.appCommandId,
-		);
-		switch (commandId) {
-			case HELP_COMMAND_ID:
-				return createMessage(helpCommand());
-			case SCHEDULE_COMMAND_ID:
-				return createMessage(scheduleCommand());
-			case FLUTTER_COMMAND_ID:
-				return createMessage(await flutterCommand(env));
-			default:
-				return createMessage("Unknown command - try `/help`.");
-		}
-	}
-
-	// A user @mentioned the app or sent it a direct message.
 	if (chat.messagePayload) {
-		return createMessage("Try `/help` to see what I can do.");
+		return createMessageAction({ text: "Try `/help` to see what I can do." });
 	}
-
 	return {};
 }

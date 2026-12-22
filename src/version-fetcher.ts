@@ -20,13 +20,19 @@ interface FlutterReleasesJSON {
 	};
 	releases: FlutterRelease[];
 }
-export async function getLatestFlutterStableVersion(): Promise<string> {
+export async function getLatestFlutterStableVersion(
+	signal?: AbortSignal,
+): Promise<string> {
+	const timeout = AbortSignal.timeout(8_000);
 	const res = await fetch(
 		"https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json",
+		{ signal: signal ? AbortSignal.any([signal, timeout]) : timeout },
 	);
 
 	if (!res.ok) {
-		throw new Error(`Failed to fetch releases: {res.status}, {res.statusText}`);
+		throw new Error(
+			`Failed to fetch releases: ${res.status}, ${res.statusText}`,
+		);
 	}
 
 	const data: FlutterReleasesJSON = await res.json();
@@ -48,10 +54,15 @@ interface PubspecYaml {
 	[key: string]: unknown;
 }
 
-export async function getCurrentFlutterVersionFromPubspec(): Promise<string> {
+export async function getCurrentFlutterVersionFromPubspec(
+	signal?: AbortSignal,
+): Promise<string> {
 	const pubspecUrl =
 		"https://raw.githubusercontent.com/NIAEFEUP/uni/refs/heads/develop/packages/uni_app/pubspec.yaml";
-	const pubspecRes = await fetch(pubspecUrl);
+	const timeout = AbortSignal.timeout(8_000);
+	const pubspecRes = await fetch(pubspecUrl, {
+		signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+	});
 	if (!pubspecRes.ok) throw new Error("Failed to fetch pubspec.yaml");
 
 	const pubspecText = await pubspecRes.text();

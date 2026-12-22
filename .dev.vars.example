@@ -1,0 +1,7 @@
+# Copy to `.dev.vars` for local development (never commit real values).
+# Local command responses work without outbound authentication.
+# Real scheduled deliveries require a deployed Worker with GOOGLE_CHAT configured.
+UNI_SPACE_ID="REPLACE_WITH_TEST_SPACE_ID"
+MEALS_SPACE_ID="REPLACE_WITH_TEST_SPACE_ID"
+# Local only: bypasses the 10:30 Europe/Lisbon window check.
+MEALS_DEV_FORCE="1"
