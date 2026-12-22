@@ -6,9 +6,9 @@ import { fetchTodayMenus } from "./service";
 export const foodCommand: Command = {
 	id: 2,
 	name: "/food",
-	description: "A ementa de hoje (Cantina FEUP + Bar de Minas)",
-	errorTitle: "Ementas indisponíveis",
-	errorMessage: "Não consegui obter as ementas agora. Tenta mais tarde.",
+	description: "Today's menus at FEUP",
+	errorTitle: "Menus Unavailable",
+	errorMessage: "Couldn't fetch the menus now. Please try again later.",
 	async execute({ signal }) {
 		return buildMealsCard(await fetchTodayMenus(lisbonNow().iso, signal));
 	},

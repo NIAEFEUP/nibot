@@ -123,7 +123,7 @@ test("scheduled meal posts use Lisbon event time, same HTML card and stable requ
 		posts[0].body,
 		JSON.parse(JSON.stringify(buildMealsCard(await fetchTodayMenus(dateIso)))),
 	);
-	assert.match(JSON.stringify(posts[0].body), /<b>Sopa<\/b>/);
+	assert.match(JSON.stringify(posts[0].body), /<b>🍲 Soup:<\/b>/);
 	assert.doesNotMatch(JSON.stringify(posts[0].body), /Sobremesas|Maçã/);
 	assert.equal(posts[1].url, posts[0].url);
 });

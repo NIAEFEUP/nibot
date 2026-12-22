@@ -8,9 +8,9 @@ export const helpCommand: Command = {
 	execute({ commands }) {
 		return createCardMessage({
 			id: "help",
-			title: "NI Bot",
+			title: "NIFEUP Helper",
 			subtitle: "Available commands",
-			fallbackText: `NI Bot commands: ${commands.map(({ name }) => name).join(", ")}`,
+			fallbackText: `NIFEUP Helper commands: ${commands.map(({ name }) => name).join(", ")}`,
 			sections: [
 				{
 					paragraphs: commands.map(

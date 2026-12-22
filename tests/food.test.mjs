@@ -128,7 +128,49 @@ test("parallel requests preserve partial results and distinguish HTTP and parser
 	assert.equal(result.multirest, "error");
 	const message = JSON.stringify(buildMealsCard(result));
 	assert.match(message, /Frango &amp; arroz/);
-	assert.match(message, /Não foi possível obter/);
+	assert.match(message, /I couldn't fetch the menu/);
+});
+
+test("meal categories share the same emoji labels across restaurant providers", () => {
+	const card = JSON.stringify(
+		buildMealsCard({
+			dateIso,
+			sasLunch: {
+				source: "sas",
+				dateIso,
+				dishes: [
+					{ category: "Sopa", dish: "Soup dish" },
+					{ category: "Carne", dish: "Meat dish" },
+					{ category: "Pescado", dish: "Fish dish" },
+					{ category: "Vegetariano", dish: "Vegetarian dish" },
+					{ category: "Hortícola", dish: "Vegetable dish" },
+					{ category: "Dieta", dish: "Diet dish" },
+				],
+			},
+			sasDinner: null,
+			multirest: {
+				source: "multirest",
+				dateIso,
+				dishes: [
+					{ category: "Sopa", dish: "Another soup" },
+					{ category: "Carne", dish: "Another meat" },
+					{ category: "Peixe", dish: "Another fish" },
+					{ category: "Vegetariano", dish: "Another vegetarian" },
+					{ category: "Dieta", dish: "Another diet" },
+				],
+			},
+		}),
+	);
+	for (const row of [
+		"🍲 Soup",
+		"🥩 Meat",
+		"🐟 Fish",
+		"🌱 Vegetarian",
+		"🥬 Vegetables",
+		"🥗 Diet",
+	])
+		assert.ok(card.includes(`<b>${row}:</b>`), `missing row label ${row}`);
+	assert.equal((card.match(/<b>🐟 Fish:<\/b>/g) ?? []).length, 2);
 });
 
 test("message rendering escapes card HTML, text formatting and links and shows unavailable periods", () => {
@@ -151,15 +193,21 @@ test("message rendering escapes card HTML, text formatting and links and shows u
 	assert.match(card, /&lt;b&gt;/);
 	assert.match(card, /&amp;/);
 	assert.doesNotMatch(card, /<a|<img|https:\/\//);
-	assert.match(card, /<b>&lt;b&gt;\*Carne\*&lt;\/b&gt;<\/b>/);
-	assert.match(card, /Ementa ainda não publicada/);
-	assert.match(card, /Não foi possível obter/);
+	assert.match(card, /<b>🍽️ &lt;b&gt;\*Carne\*&lt;\/b&gt;:<\/b>/);
+	assert.match(card, /Menu not yet published/);
+	assert.match(card, /I couldn't fetch the menu/);
 	const unpublished = { ...input, sasLunch: null, multirest: null };
 	const failed = { ...input, sasLunch: "error", sasDinner: "error" };
 	assert.equal(hasPublishedMenu(input), true);
 	assert.equal(hasPublishedMenu(unpublished), false);
-	assert.match(JSON.stringify(buildMealsCard(unpublished)), /Ainda não há/);
-	assert.match(JSON.stringify(buildMealsCard(failed)), /Não consegui/);
+	assert.match(
+		JSON.stringify(buildMealsCard(unpublished)),
+		/Menus not yet published/,
+	);
+	assert.match(
+		JSON.stringify(buildMealsCard(failed)),
+		/couldn't fetch the menu/,
+	);
 });
 
 test("oversized provider text is bounded without hiding other meal sections", () => {
@@ -181,6 +229,6 @@ test("oversized provider text is bounded without hiding other meal sections", ()
 	});
 	const body = JSON.stringify(message);
 	assert.ok(new TextEncoder().encode(body).length < 32_000);
-	assert.match(body, /Outros pratos/);
-	assert.match(body, /<b>Sopa<\/b>: Sopa de legumes/);
+	assert.match(body, /More dishes/);
+	assert.match(body, /<b>🍲 Soup:<\/b> Sopa de legumes/);
 });

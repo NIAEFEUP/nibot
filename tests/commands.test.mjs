@@ -83,7 +83,7 @@ test("registry uses consecutive IDs, validates duplicate commands, and exposes a
 	const message = readMessage(await handleChatEvent(commandEvent("1"), env));
 	for (const command of commands) {
 		assert.ok(cardHtml(message).includes(`<b>${command.name}</b>`));
-		assert.ok(cardHtml(message).includes(command.description));
+		assert.ok(cardHtml(message).includes(html`${command.description}`));
 	}
 	assert.doesNotMatch(cardHtml(message), /\/schedule|\/flutter/);
 });
@@ -197,8 +197,8 @@ test("food command uses the shared card renderer and responds synchronously", as
 		assert.fail(`Unexpected request: ${url}`);
 	});
 	const food = readMessage(await handleChatEvent(commandEvent(2), env));
-	assert.match(cardHtml(food), /Ainda não há/);
-	assert.match(cardHtml(food), /<b>Ementas ainda não publicadas<\/b>/);
+	assert.match(cardHtml(food), /Please check back later/);
+	assert.match(cardHtml(food), /<b>Menus not yet published<\/b>/);
 });
 
 test("HTTP endpoint verifies requests before dispatch and rejects invalid tokens", async (t) => {
@@ -223,7 +223,10 @@ test("HTTP endpoint verifies requests before dispatch and rejects invalid tokens
 	assert.equal((await app.fetch(request(false), env)).status, 401);
 	const response = await app.fetch(request(true), env);
 	assert.equal(response.status, 200);
-	assert.match(readMessage(await response.json()).fallbackText, /NI Bot/);
+	assert.match(
+		readMessage(await response.json()).fallbackText,
+		/NIFEUP Helper/,
+	);
 	expiresAt = "invalid";
 	assert.equal((await app.fetch(request(true), env)).status, 401);
 });
