@@ -1,4 +1,4 @@
-import type { ChatPayload } from "./message";
+import type { ChatPayload, ChatTextMessage } from "./message";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -6,7 +6,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 export async function postToSpace(
 	env: Env,
 	spaceId: string,
-	message: ChatPayload,
+	message: ChatPayload | ChatTextMessage,
 	requestId: string,
 ): Promise<boolean> {
 	if (!spaceId || !/^[A-Za-z0-9_-]+$/.test(spaceId) || !env.GOOGLE_CHAT) {

@@ -19,10 +19,11 @@ credential binding.
 
 ## Commands
 
-| Command     | ID | What it does                     |
-| ----------- | -- | -------------------------------- |
-| `/help`     | 1  | Lists the available commands     |
-| `/food`     | 2  | Shows today's canteen menus      |
+| Command      | ID | What it does                        |
+| ------------ | -- | ----------------------------------- |
+| `/help`      | 1  | Lists the available commands        |
+| `/food`      | 2  | Shows today's canteen menus         |
+| `/birthdays` | 3  | Shows today's birthday snapshot     |
 
 The command registry in `src/commands/registry.ts` drives dispatch and `/help`.
 Each command lives in its feature directory under `src/features/` and owns its
@@ -38,19 +39,21 @@ for the workflow to add and register a command.
 | Cron (UTC)      | Job                              |
 | --------------- | -------------------------------- |
 | `30 9,10 * * *` | Daily menu at 10:30 Europe/Lisbon |
+| `0 8,9 * * *`   | Birthday posts at 09:00 Europe/Lisbon |
 
-The meals trigger fires at 09:30 and 10:30 UTC. Lisbon is UTC+1 in summer and
-UTC+0 in winter. The job uses the original scheduled event timestamp to select
-the 10:30 local run. The job registry dispatches recognized cron expressions.
-Scheduled posts use a stable per-date request ID, which Google Chat uses to
-deduplicate repeated message creation requests.
+The meals trigger fires at 09:30 and 10:30 UTC; the birthday trigger fires at
+08:00 and 09:00 UTC. Each job uses the original scheduled event timestamp to
+select its 10:30 or 09:00 Europe/Lisbon run across daylight saving changes.
+Scheduled posts use stable request IDs for API-level deduplication.
 
 ## Message format
 
-All user-facing messages are Google Chat Cards v2 with HTML-capable text
-paragraphs, consistent headings and plain-text fallbacks. `/food` and the daily
-notification share the same menu presentation. Dynamic values are escaped by
-the `html` template helper in `src/chat/cards.ts`.
+Commands and menu messages use Google Chat Cards v2 with HTML-capable text
+paragraphs and plain-text fallbacks. `/food` and its daily notification share
+the same menu presentation. Birthday announcements use plain text so Chat can
+render real user mentions. Dynamic card content is escaped by the `html`
+template helper in `src/chat/cards.ts`; birthday plain text neutralizes Chat
+formatting characters.
 
 ## Google Chat authentication
 
@@ -65,11 +68,18 @@ service account key or OAuth token is stored in the repository or Worker secrets
 | ------------------------- | -------------------------------------------- |
 | `GOOGLE_CHAT`             | Federated Google Cloud credential binding    |
 | `MEALS_SPACE_ID`          | Destination ID for daily menus               |
+| `BIRTHDAYS_STATE`         | KV cache for snapshots and per-person delivery markers |
+| `BIRTHDAYS_SPACE_ID`      | Destination ID for birthday announcements    |
+| `BIRTHDAYS_HMAC_SECRET`   | Shared secret for signed Apps Script snapshots |
 | `MEALS_DEV_FORCE`         | Local-only: `1` bypasses the Lisbon time gate |
+| `BIRTHDAYS_DEV_FORCE`     | Local-only: `1` bypasses the birthday time gate |
 
 See the [deployment guide](docs/deployment.md) for the concrete project, IAM and
 Cloudflare configuration. The binding is typed in the generated
 `worker-configuration.d.ts`; deployment variables are typed in `src/env.d.ts`.
+
+See [birthday integration](docs/birthdays.md) for the signed Apps Script
+snapshot contract. The live Apps Script project has not been changed.
 
 ## Menus
 
@@ -97,6 +107,7 @@ Copy `.dev.vars.example` to `.dev.vars` for a local test space ID and set
 
 ```sh
 curl --get --data-urlencode 'cron=30 9,10 * * *' http://localhost:8787/__scheduled
+curl --get --data-urlencode 'cron=0 8,9 * * *' http://localhost:8787/__scheduled
 ```
 
 Cloudflare's federated credentials require a deployed Worker identity. Local

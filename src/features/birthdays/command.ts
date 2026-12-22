@@ -1,0 +1,75 @@
+import { createCardMessage, html } from "../../chat/cards";
+import type { Command } from "../../commands/types";
+import { formatPtShortDate, lisbonNow } from "../../shared/dates";
+import { getBirthdaySnapshot, phraseFor, safeChatText } from "./service";
+
+const MAX_CARD_PEOPLE = 20;
+
+function limitText(value: string, maxCharacters: number): string {
+	const characters = Array.from(value);
+	return characters.length <= maxCharacters
+		? value
+		: `${characters.slice(0, maxCharacters - 1).join("")}…`;
+}
+
+export const birthdaysCommand: Command = {
+	id: 3,
+	name: "/birthdays",
+	description: "🎂 Today's birthdays",
+	errorTitle: "Birthdays unavailable",
+	errorMessage: "Couldn't retrieve today's birthdays. Please try again later.",
+	async execute({ env }) {
+		const dateIso = lisbonNow().iso;
+		const snapshot = await getBirthdaySnapshot(env, dateIso);
+		if (!snapshot) {
+			return createCardMessage({
+				id: `birthdays-${dateIso}`,
+				title: "🎂 Today's birthdays",
+				subtitle: formatPtShortDate(dateIso),
+				fallbackText: "Today's birthday list has not been loaded yet.",
+				sections: [
+					{
+						paragraphs: [
+							html`<i>Today's birthday list has not been loaded yet.</i>`,
+						],
+					},
+				],
+			});
+		}
+		const visiblePeople = snapshot.people.slice(0, MAX_CARD_PEOPLE);
+		const paragraphs = visiblePeople.map((person) => {
+			const name = limitText(safeChatText(person.name), 64);
+			const phrase = limitText(
+				safeChatText(phraseFor(dateIso, person, snapshot.phrases)),
+				120,
+			);
+			return html`<b>🎂 ${name}</b><br>${phrase}`;
+		});
+		if (snapshot.people.length > visiblePeople.length) {
+			paragraphs.push(
+				html`<i>And ${String(snapshot.people.length - visiblePeople.length)} more birthday(s).</i>`,
+			);
+		}
+		return createCardMessage({
+			id: `birthdays-${dateIso}`,
+			title: "🎂 Today's birthdays",
+			subtitle: formatPtShortDate(dateIso),
+			fallbackText:
+				snapshot.people.length === 0
+					? "No birthdays today."
+					: `Today's birthdays: ${visiblePeople
+							.map(({ name }) => limitText(safeChatText(name), 64))
+							.join(
+								", ",
+							)}${snapshot.people.length > visiblePeople.length ? ` and ${snapshot.people.length - visiblePeople.length} more` : ""}`,
+			sections: [
+				{
+					paragraphs:
+						paragraphs.length > 0
+							? paragraphs
+							: [html`<i>No birthdays today.</i>`],
+				},
+			],
+		});
+	},
+};

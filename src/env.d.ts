@@ -14,4 +14,12 @@ interface Env {
 	MEALS_SPACE_ID: string;
 	/** Local dev only: `"1"` bypasses the 10:30 Europe/Lisbon window check. */
 	MEALS_DEV_FORCE?: string;
+	/** Google Chat space ID for birthday announcements. */
+	BIRTHDAYS_SPACE_ID: string;
+	/** HMAC key shared with the Apps Script birthday snapshot sender. */
+	BIRTHDAYS_HMAC_SECRET: string;
+	/** KV snapshot cache and per-person delivery markers. */
+	BIRTHDAYS_STATE: KVNamespace;
+	/** Local dev only: `"1"` bypasses the 09:00 Europe/Lisbon time gate. */
+	BIRTHDAYS_DEV_FORCE?: string;
 }

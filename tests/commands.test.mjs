@@ -9,10 +9,16 @@ import {
 	createCommandRegistry,
 } from "../.test-build/src/commands/registry.js";
 import worker from "../.test-build/src/index.js";
+import { lisbonNow } from "../.test-build/src/shared/dates.js";
 
 function testEnv() {
+	const values = new Map();
 	return {
 		env: {
+			BIRTHDAYS_STATE: {
+				get: async (key) => values.get(key) ?? null,
+				put: async (key, value) => values.set(key, value),
+			},
 			GOOGLE_CHAT: {
 				fetch: async () => {
 					assert.fail("Commands must respond synchronously");
@@ -61,6 +67,7 @@ test("registry uses consecutive IDs, validates duplicate commands, and exposes a
 		[
 			[1, "/help"],
 			[2, "/food"],
+			[3, "/birthdays"],
 		],
 	);
 	assert.throws(
@@ -106,7 +113,7 @@ test("interaction dispatcher preserves welcome, mention, removal and unknown res
 		{},
 	);
 	assert.deepEqual(await handleChatEvent(null, env), {});
-	for (const id of [3, 4, 999, true, undefined]) {
+	for (const id of [4, 5, 999, true, undefined]) {
 		assert.match(
 			readMessage(await handleChatEvent(commandEvent(id), env)).fallbackText,
 			/Unknown command/,
@@ -199,6 +206,22 @@ test("food command uses the shared card renderer and responds synchronously", as
 	const food = readMessage(await handleChatEvent(commandEvent(2), env));
 	assert.match(cardHtml(food), /Please check back later/);
 	assert.match(cardHtml(food), /<b>Menus not yet published<\/b>/);
+});
+
+test("birthdays command reads today's cached snapshot", async () => {
+	const { env } = testEnv();
+	const dateIso = lisbonNow().iso;
+	await env.BIRTHDAYS_STATE.put(
+		`birthdays:snapshot:${dateIso}`,
+		JSON.stringify({
+			dateIso,
+			people: [{ key: "row-2", name: "Alex Example", chatUserId: "123" }],
+			phrases: ["Cake has entered the chat."],
+		}),
+	);
+	const birthdays = readMessage(await handleChatEvent(commandEvent(3), env));
+	assert.match(cardHtml(birthdays), /Alex Example/);
+	assert.match(cardHtml(birthdays), /Cake has entered the chat/);
 });
 
 test("HTTP endpoint verifies requests before dispatch and rejects invalid tokens", async (t) => {

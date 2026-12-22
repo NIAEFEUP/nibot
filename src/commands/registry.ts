@@ -1,9 +1,14 @@
+import { birthdaysCommand } from "../features/birthdays/command";
 import { foodCommand } from "../features/food/command";
 import { helpCommand } from "../features/help/command";
 import type { Command } from "./types";
 
 /** Single source of truth for command discovery and dispatch. */
-export const commands: readonly Command[] = [helpCommand, foodCommand];
+export const commands: readonly Command[] = [
+	helpCommand,
+	foodCommand,
+	birthdaysCommand,
+];
 
 export function createCommandRegistry(
 	definitions: readonly Command[],

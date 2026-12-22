@@ -134,9 +134,10 @@ The Google-managed add-on service account shown under Connection settings is
 used for inbound request verification. The `nibot-chat` service account created
 above is used for outbound messages on behalf of the same Chat app project.
 
-Add NI Bot to the meals destination space in Google Chat. Obtain its space ID
-from the resource name `spaces/<SPACE_ID>` or its Chat URL. The active slash
-command IDs are `/help` = 1 and `/food` = 2.
+Add NI Bot to the meals destination space in Google Chat. Create a separate
+`aniversários` space and add NI Bot there too. Obtain each space ID from the
+resource name `spaces/<SPACE_ID>` or its Chat URL. The active slash command IDs
+are `/help` = 1, `/food` = 2 and `/birthdays` = 3.
 
 For existing installations, update **Google Chat API → Configuration → Commands**
 when deploying this change. Remove `/flutter` (old ID 2) if present, remove
@@ -147,6 +148,7 @@ starter prompts referencing removed commands. Keep `/help` at ID 1.
 Remove any old `/flutter` registration before deploying the Worker, since ID 2
 now dispatches `/food`. Coordinate the `/food` ID change with deployment to
 minimize the interval when the old registration cannot invoke the new handler.
+Add `/birthdays` with ID 3 in the same Google Chat API command configuration.
 The registry generator in [architecture.md](architecture.md#generate-a-google-chat-configuration-fragment)
 exports the complete current set of commands for later synchronization.
 
@@ -169,17 +171,25 @@ The following binding is already in `wrangler.jsonc` and will be created on
 }
 ```
 
-Keep the existing production Worker name and route. The Worker no longer needs
-the `APPSTATE` KV binding. Google Chat deduplicates message creation by the
-stable per-date request ID sent with each scheduled post, so no notification
-state is stored in KV. Set `MEALS_SPACE_ID` to the meals space ID (omit the `spaces/` prefix). This
-Worker variable can be set as a Wrangler secret, which preserves it across
-later deployments.
+Keep the existing production Worker name and route. `wrangler.jsonc` binds
+`BIRTHDAYS_STATE` to the KV namespace previously used by `APPSTATE`. If that
+namespace was deleted, create a KV namespace in the Cloudflare dashboard and
+replace the ID in `wrangler.jsonc` before deployment. This KV stores the daily
+snapshot and per-person successful-delivery markers.
 
-The next deployment removes the `APPSTATE` binding from the Worker. Cloudflare
-keeps the existing KV namespace as a separate resource; after confirming the
-new Worker is healthy, you can delete that unused namespace in the Cloudflare
-dashboard if you want to clean it up. No namespace data is needed by this code.
+Configure these values in the Cloudflare dashboard under the Worker’s **Settings
+→ Variables and Secrets**:
+
+- `MEALS_SPACE_ID`: meals destination space ID (omit `spaces/`).
+- `BIRTHDAYS_SPACE_ID`: `aniversários` destination space ID (omit `spaces/`).
+- `BIRTHDAYS_HMAC_SECRET`: a high-entropy secret, also stored in the Apps Script
+  project’s Script Properties when the sender is added. Do not commit it.
+
+The Apps Script snapshot endpoint is `POST /internal/birthdays/snapshot`. It
+accepts only signed payloads, and this Worker does not need Google Sheets API
+access. See [birthday integration](birthdays.md) for the contract and the
+separate Apps Script change that remains to be made after the Worker is
+verified.
 
 ```sh
 npm ci
@@ -187,15 +197,19 @@ npm run check
 npm run typecheck
 npm test
 npx wrangler secret put MEALS_SPACE_ID
+npx wrangler secret put BIRTHDAYS_HMAC_SECRET
 npx wrangler deploy --dry-run
 npm run deploy
 ```
 
 The `secret put` and final deployment commands modify the Cloudflare environment;
-run these only when ready to deploy the reviewed changes. The Worker binding
-replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is required. Do not set
-`MEALS_DEV_FORCE` in production. Verify the only cron expression in the Worker configuration is
-`30 9,10 * * *` in UTC. The previous Flutter cron is retired.
+run these only when ready to deploy the reviewed changes. `BIRTHDAYS_SPACE_ID`
+can be a plain Worker variable; the HMAC signing secret must be a secret. The
+Worker binding replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is
+required. Do not set `MEALS_DEV_FORCE` or `BIRTHDAYS_DEV_FORCE` in production.
+The configured cron expressions are `30 9,10 * * *` for 10:30 Lisbon meals and
+`0 8,9 * * *` for 09:00 Lisbon birthdays; job handlers select the correct
+occurrence through daylight-saving changes.
 
 ## 5. Verify delivery and clean up
 
@@ -204,6 +218,8 @@ replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is required. Do not set
 - Observe the next 10:30 Lisbon meal run in Cloudflare Worker logs. Ensure the
   message appears with NI Bot as its sender and the HTML-formatted card renders,
   matching the `/food` interaction card.
+- After the Apps Script sender is configured, verify `/birthdays` displays the
+  cached snapshot and that the 09:00 Lisbon cron creates one mention per person.
 - In failure logs, a federation error indicates the trust provider, the Worker
   identity or service account grant should be checked. A Chat API `403` can also
   mean the app lacks membership in the destination space. A failed delivery

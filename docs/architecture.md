@@ -14,6 +14,11 @@ flowchart TD
   Commands --> Features[Feature commands]
   Cron[Cloudflare cron event] --> Jobs[Job registry and dispatcher]
   Jobs --> FeatureJob[Feature scheduled job]
+  AppsScript[Apps Script daily snapshot] -->|Signed HMAC JSON| Snapshot[/internal/birthdays/snapshot]
+  Snapshot --> KV[BIRTHDAYS_STATE KV]
+  KV --> BirthdayJob[09:00 Lisbon birthday job]
+  KV --> BirthdayCommand[/birthdays command]
+  BirthdayJob --> ChatAPI[Google Chat API]
   Features --> FoodService[Food service and providers]
   FeatureJob --> Notification[Shared notification delivery]
   Notification --> ChatAPI[Google Chat API]
@@ -50,6 +55,12 @@ src/
 │   └── notifications.ts       # Idempotent scheduled delivery
 ├── features/                  # Feature logic, grouped by responsibility
 │   ├── help/command.ts
+│   ├── birthdays/
+│   │   ├── command.ts         # /birthdays reads today's cached snapshot
+│   │   ├── job.ts             # 09:00 Lisbon post and delivery markers
+│   │   ├── ingress.ts         # Signed Apps Script snapshot endpoint
+│   │   ├── service.ts         # KV snapshot, phrases and Chat mentions
+│   │   └── types.ts
 │   └── food/
 │       ├── command.ts         # /food entry point
 │       ├── job.ts             # Daily notification and Lisbon time gate
@@ -69,9 +80,10 @@ presentation logic, as `features/food/` demonstrates.
 
 ## Commands and messages
 
-All user-facing messages use a typed `ChatPayload` containing Cards v2 sections,
-HTML `textParagraph` widgets and a plain-text `fallbackText`. Each card has a
-clear title, an optional subtitle and organized sections. Google's
+Command replies and menu notifications use a typed `ChatPayload` containing
+Cards v2 sections, HTML `textParagraph` widgets and a plain-text `fallbackText`.
+Birthday announcements use plain text so Google Chat can render real mentions.
+Each card has a clear title, an optional subtitle and organized sections. Google's
 [card text formatting documentation](https://developers.google.com/workspace/chat/format-messages#format-text-that-appears-in-cards)
 lists the supported subset of HTML, including bold, italics, line breaks and
 links. Use these tags in the static portions of the `html` template helper.
@@ -98,7 +110,8 @@ error card.
    Add a service, message renderer or provider directory inside the feature when
    its behavior warrants separate files. Choose a unique command name and unused
    numeric ID in the range 1–1000. Keep names and descriptions within Google's
-   50-character limits. The current IDs are `/help` = 1 and `/food` = 2.
+   50-character limits. The current IDs are `/help` = 1, `/food` = 2 and
+   `/birthdays` = 3.
 
    ```ts
    import { createCardMessage, html } from "../../chat/cards";
@@ -168,7 +181,8 @@ request ID and a lazy message preparation function. It skips absent messages
 and sends through the Chat binding. Google Chat makes message creation
 idempotent when repeated requests use the same request ID, so scheduled
 notifications do not need KV state. The feature owns its schedule policy and
-message contents.
+message contents. The birthday feature uses the same Chat API delivery helper
+for plain-text messages because Google Chat mentions are supported in text.
 
 ### Add a job
 
@@ -185,5 +199,8 @@ message contents.
    with a mocked federated binding in tests.
 
 The daily menu job runs only at 10:30 Lisbon time across daylight saving changes.
-The `/food` command uses the same service and card as the scheduled job, without
-applying the job's time gate or modifying its notification state.
+The birthday job runs only at 09:00 Lisbon time from the signed snapshot Apps
+Script cached in `BIRTHDAYS_STATE`. Delivery markers are written per member only
+after the Chat API confirms the message. The `/birthdays` command reads that same
+date-specific cache. The existing Apps Script is not part of this repository and
+must be updated separately after the Worker integration is verified.
