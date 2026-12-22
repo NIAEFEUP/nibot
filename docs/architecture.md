@@ -16,7 +16,7 @@ flowchart TD
   Jobs --> FeatureJob[Feature scheduled job]
   Features --> FoodService[Food service and providers]
   FeatureJob --> Notification[Shared notification delivery]
-  Notification --> KV[APPSTATE KV]
+  Notification --> ChatAPI[Google Chat API]
   Notification --> FoodService
   FoodService --> Card[Shared HTML card renderer]
   Features --> Card
@@ -47,7 +47,7 @@ src/
 │   ├── types.ts               # Job metadata and scheduled context
 │   ├── registry.ts            # Registered cron handlers
 │   ├── dispatch.ts            # Match triggers and execute jobs
-│   └── notifications.ts       # Delivery and KV deduplication
+│   └── notifications.ts       # Idempotent scheduled delivery
 ├── features/                  # Feature logic, grouped by responsibility
 │   ├── help/command.ts
 │   └── food/
@@ -163,24 +163,24 @@ Jobs sharing a trigger execute independently and all unexpected failures are
 reported. Unknown cron expressions are logged.
 
 For scheduled messages, use `sendScheduledNotification` from
-`src/jobs/notifications.ts`. It accepts a destination space ID, a KV state key
-and occurrence value, a stable API request ID, and a lazy message preparation
-function. It checks KV before fetching or formatting anything, skips absent
-messages, sends through the Chat binding and records state after confirmed
-success. The request ID also makes Chat message creation idempotent on a retry.
-The feature owns its schedule policy and message contents.
+`src/jobs/notifications.ts`. It accepts a destination space ID, a stable API
+request ID and a lazy message preparation function. It skips absent messages
+and sends through the Chat binding. Google Chat makes message creation
+idempotent when repeated requests use the same request ID, so scheduled
+notifications do not need KV state. The feature owns its schedule policy and
+message contents.
 
 ### Add a job
 
 1. Define a `ScheduledJob` in the feature directory. Use its `scheduledTime`
-   rather than the system clock for time gates and deduplication keys.
+   rather than the system clock for time gates and date-based request IDs.
 2. Add it to the `scheduledJobs` array in `src/jobs/registry.ts` and include its
    UTC cron expression in `wrangler.jsonc`. These are checked against each other
    by the tests. Multiple jobs can share a cron expression.
 3. For proactive messages, call `sendScheduledNotification` and build the same
-   `ChatPayload` used for interaction replies. Use a unique KV key and stable
-   request ID for each logical occurrence. Return `null` from preparation when
-   there is no message to send.
+   `ChatPayload` used for interaction replies. Use a stable request ID for each
+   logical occurrence. Return `null` from preparation when there is no message
+   to send.
 4. Exercise the job with the test endpoints listed on the local status page or
    with a mocked federated binding in tests.
 

@@ -18,8 +18,6 @@ export const dailyMealsJob: ScheduledJob = {
 		}
 		await sendScheduledNotification(env, {
 			spaceId: env.MEALS_SPACE_ID,
-			stateKey: "meals_last_sent_date",
-			stateValue: now.iso,
 			requestId: `meals-${now.iso}`,
 			async prepare() {
 				const menus = await fetchTodayMenus(now.iso);

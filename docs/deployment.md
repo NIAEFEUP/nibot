@@ -169,11 +169,17 @@ The following binding is already in `wrangler.jsonc` and will be created on
 }
 ```
 
-Keep the existing production Worker name, route, `APPSTATE` KV namespace and its
-stored state. The daily menu job stores `meals_last_sent_date` in this namespace
-after successful delivery to prevent duplicate daily notifications. Set `MEALS_SPACE_ID` to the meals space ID (omit the `spaces/` prefix). This
+Keep the existing production Worker name and route. The Worker no longer needs
+the `APPSTATE` KV binding. Google Chat deduplicates message creation by the
+stable per-date request ID sent with each scheduled post, so no notification
+state is stored in KV. Set `MEALS_SPACE_ID` to the meals space ID (omit the `spaces/` prefix). This
 Worker variable can be set as a Wrangler secret, which preserves it across
 later deployments.
+
+The next deployment removes the `APPSTATE` binding from the Worker. Cloudflare
+keeps the existing KV namespace as a separate resource; after confirming the
+new Worker is healthy, you can delete that unused namespace in the Cloudflare
+dashboard if you want to clean it up. No namespace data is needed by this code.
 
 ```sh
 npm ci
@@ -201,8 +207,9 @@ replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is required. Do not set
 - In failure logs, a federation error indicates the trust provider, the Worker
   identity or service account grant should be checked. A Chat API `403` can also
   mean the app lacks membership in the destination space. A failed delivery
-  leaves the relevant notification state unchanged, so successful delivery can
-  still be retried.
+  can be retried with the same date-based request ID; Google Chat returns the
+  already-created message if the first request succeeded but its response was
+  lost.
 - After confirming the new scheduled delivery, delete the unused legacy incoming
   webhooks from Chat and remove obsolete Worker secrets if present:
   `UNI_SPACE_ID`, `UNI_WEBHOOK`, `MEALS_WEBHOOK`, and
@@ -212,8 +219,8 @@ replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is required. Do not set
 ## Local and staged testing
 
 The binding has no local OIDC signer. `npm test` injects a fake binding and
-checks request construction, successful delivery and deduplication, HTTP
-failures and federation exceptions. `npm run dev` can exercise the local Worker
+checks request construction, stable request IDs, HTTP failures and federation
+exceptions. `npm run dev` can exercise the local Worker
 but cannot send real federated messages.
 
 For live testing before deploying to production, use a separate deployed

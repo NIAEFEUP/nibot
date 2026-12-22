@@ -41,9 +41,9 @@ for the workflow to add and register a command.
 
 The meals trigger fires at 09:30 and 10:30 UTC. Lisbon is UTC+1 in summer and
 UTC+0 in winter. The job uses the original scheduled event timestamp to select
-the 10:30 local run. The job registry dispatches recognized cron expressions and
-the shared delivery helper updates `meals_last_sent_date` only after a successful
-Chat API response. Stable request IDs guard against duplicate concurrent posts.
+the 10:30 local run. The job registry dispatches recognized cron expressions.
+Scheduled posts use a stable per-date request ID, which Google Chat uses to
+deduplicate repeated message creation requests.
 
 ## Message format
 
@@ -64,7 +64,6 @@ service account key or OAuth token is stored in the repository or Worker secrets
 | Worker binding / variable | Purpose                                      |
 | ------------------------- | -------------------------------------------- |
 | `GOOGLE_CHAT`             | Federated Google Cloud credential binding    |
-| `APPSTATE`                | KV notification state                        |
 | `MEALS_SPACE_ID`          | Destination ID for daily menus               |
 | `MEALS_DEV_FORCE`         | Local-only: `1` bypasses the Lisbon time gate |
 
@@ -103,5 +102,5 @@ curl --get --data-urlencode 'cron=30 9,10 * * *' http://localhost:8787/__schedul
 Cloudflare's federated credentials require a deployed Worker identity. Local
 scheduled invocations exercise the handlers but cannot deliver authenticated
 messages. The automated tests inject a fake binding and verify the full message
-and KV path without contacting Google Chat. Use a staged deployment with a
+path without contacting Google Chat. Use a staged deployment with a
 separate trust policy for live testing; see the [deployment guide](docs/deployment.md).

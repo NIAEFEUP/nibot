@@ -11,14 +11,8 @@ import {
 import worker from "../.test-build/src/index.js";
 
 function testEnv() {
-	const kv = new Map();
 	return {
-		kv,
 		env: {
-			APPSTATE: {
-				get: async (name) => kv.get(name),
-				put: async (name, value) => kv.set(name, value),
-			},
 			GOOGLE_CHAT: {
 				fetch: async () => {
 					assert.fail("Commands must respond synchronously");
@@ -194,7 +188,7 @@ test("central execution catches synchronous and async errors and aborts exceeded
 });
 
 test("food command uses the shared card renderer and responds synchronously", async (t) => {
-	const { env, kv } = testEnv();
+	const { env } = testEnv();
 	t.mock.method(globalThis, "fetch", async (url) => {
 		if (url.includes("sas.up.pt"))
 			return new Response("<h3>INFORMAÇÃO NÃO DISPONÍVEL</h3>");
@@ -205,7 +199,6 @@ test("food command uses the shared card renderer and responds synchronously", as
 	const food = readMessage(await handleChatEvent(commandEvent(2), env));
 	assert.match(cardHtml(food), /Ainda não há/);
 	assert.match(cardHtml(food), /<b>Ementas ainda não publicadas<\/b>/);
-	assert.equal(kv.size, 0);
 });
 
 test("HTTP endpoint verifies requests before dispatch and rejects invalid tokens", async (t) => {
