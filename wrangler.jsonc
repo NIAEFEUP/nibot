@@ -32,7 +32,7 @@
 		{
 			"binding": "GOOGLE_CHAT",
 			"provider": "gcp",
-			"workload_identity_provider": "projects/528130578805/locations/global/workloadIdentityPools/nibot-workers/providers/cloudflare",
+			"workload_identity_provider": "projects/528130578805/locations/global/workloadIdentityPools/ni-bot-workers/providers/cloudflare",
 			"service_account": "nibot-chat@nifeup-nibot.iam.gserviceaccount.com",
 			"scopes": ["https://www.googleapis.com/auth/chat.bot"]
 		}

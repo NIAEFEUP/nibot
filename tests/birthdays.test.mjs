@@ -9,6 +9,7 @@ import {
 	safeChatText,
 } from "../.test-build/src/features/birthdays/service.js";
 import worker from "../.test-build/src/index.js";
+import { lisbonNow } from "../.test-build/src/shared/dates.js";
 
 const secret = "test-only-birthday-signing-secret";
 
@@ -224,15 +225,16 @@ test("birthday phrase choice is stable per member and external text is neutraliz
 
 test("birthday command bounds large snapshots and escapes card content", async () => {
 	const { env, values } = testEnv();
+	const dateIso = lisbonNow().iso;
 	const people = Array.from({ length: 100 }, (_, index) => ({
 		key: `row-${index}`,
 		name: `A&B <users/all> ${"x".repeat(90)}`,
 		chatUserId: null,
 	}));
 	values.set(
-		`birthdays:snapshot:${snapshot.dateIso}`,
+		`birthdays:snapshot:${dateIso}`,
 		JSON.stringify({
-			dateIso: snapshot.dateIso,
+			dateIso,
 			people,
 		}),
 	);

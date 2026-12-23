@@ -21,7 +21,7 @@ The repository's `wrangler.jsonc` already specifies these non-secret values.
 | Google Cloud project number | `528130578805` |
 | Service account ID | `nibot-chat` |
 | Service account email | `nibot-chat@nifeup-nibot.iam.gserviceaccount.com` |
-| Workload identity pool | `nibot-workers` |
+| Workload identity pool | `ni-bot-workers` |
 | OIDC provider ID | `cloudflare` |
 | Cloudflare Worker name | `nibot` |
 | Federated binding | `GOOGLE_CHAT` |
@@ -89,13 +89,13 @@ guide](https://developers.google.com/workspace/chat/authenticate-authorize-chat-
 ### Create the identity pool and OIDC provider
 
 ```bash
-gcloud iam workload-identity-pools create nibot-workers \
+gcloud iam workload-identity-pools create ni-bot-workers \
   --project="$GCP_PROJECT_ID" --location=global \
   --display-name='NI Bot Cloudflare Workers'
 
 gcloud iam workload-identity-pools providers create-oidc cloudflare \
   --project="$GCP_PROJECT_ID" --location=global \
-  --workload-identity-pool=nibot-workers \
+  --workload-identity-pool=ni-bot-workers \
   --display-name='NI Bot Cloudflare federated credentials' \
   --issuer-uri="https://oidc.cloudflare.com/accounts/$CF_ACCOUNT_ID/federated" \
   --attribute-mapping='google.subject=assertion.sub' \
@@ -114,7 +114,7 @@ gcloud iam service-accounts add-iam-policy-binding \
   "nibot-chat@$GCP_PROJECT_ID.iam.gserviceaccount.com" \
   --project="$GCP_PROJECT_ID" \
   --role=roles/iam.workloadIdentityUser \
-  --member="principal://iam.googleapis.com/projects/$GCP_PROJECT_NUMBER/locations/global/workloadIdentityPools/nibot-workers/subject/worker:$CF_WORKER_ID"
+  --member="principal://iam.googleapis.com/projects/$GCP_PROJECT_NUMBER/locations/global/workloadIdentityPools/ni-bot-workers/subject/worker:$CF_WORKER_ID"
 ```
 
 The binding is on the dedicated service account. Cloudflare exchanges its
@@ -163,7 +163,7 @@ The following binding is already in `wrangler.jsonc` and will be created on
     {
       "binding": "GOOGLE_CHAT",
       "provider": "gcp",
-      "workload_identity_provider": "projects/528130578805/locations/global/workloadIdentityPools/nibot-workers/providers/cloudflare",
+      "workload_identity_provider": "projects/528130578805/locations/global/workloadIdentityPools/ni-bot-workers/providers/cloudflare",
       "service_account": "nibot-chat@nifeup-nibot.iam.gserviceaccount.com",
       "scopes": ["https://www.googleapis.com/auth/chat.bot"]
     }
