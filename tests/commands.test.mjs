@@ -219,8 +219,9 @@ test("birthdays command reads today's cached snapshot", async () => {
 		}),
 	);
 	const birthdays = readMessage(await handleChatEvent(commandEvent(3), env));
-	assert.match(cardHtml(birthdays), /Alex Example/);
-	assert.match(cardHtml(birthdays), /<br>/);
+	assert.equal(cardHtml(birthdays), "🎂 <b>Alex Example</b>");
+	assert.equal(birthdays.cardsV2[0].card.sections[0].header, "1 birthday");
+	assert.equal(birthdays.fallbackText, "Today's birthdays: Alex Example");
 });
 
 test("HTTP endpoint verifies requests before dispatch and rejects invalid tokens", async (t) => {

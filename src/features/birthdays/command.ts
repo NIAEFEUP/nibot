@@ -1,7 +1,7 @@
 import { createCardMessage, html } from "../../chat/cards";
 import type { Command } from "../../commands/types";
 import { formatPtShortDate, lisbonNow } from "../../shared/dates";
-import { getBirthdaySnapshot, phraseFor, safeChatText } from "./service";
+import { getBirthdaySnapshot, safeChatText } from "./service";
 
 const MAX_CARD_PEOPLE = 20;
 
@@ -39,8 +39,7 @@ export const birthdaysCommand: Command = {
 		const visiblePeople = snapshot.people.slice(0, MAX_CARD_PEOPLE);
 		const paragraphs = visiblePeople.map((person) => {
 			const name = limitText(safeChatText(person.name), 64);
-			const phrase = limitText(safeChatText(phraseFor(dateIso, person)), 120);
-			return html`<b>🎂 ${name}</b><br>${phrase}`;
+			return html`🎂 <b>${name}</b>`;
 		});
 		if (snapshot.people.length > visiblePeople.length) {
 			paragraphs.push(
@@ -61,6 +60,10 @@ export const birthdaysCommand: Command = {
 							)}${snapshot.people.length > visiblePeople.length ? ` and ${snapshot.people.length - visiblePeople.length} more` : ""}`,
 			sections: [
 				{
+					header:
+						snapshot.people.length > 0
+							? `${snapshot.people.length} ${snapshot.people.length === 1 ? "birthday" : "birthdays"}`
+							: undefined,
 					paragraphs:
 						paragraphs.length > 0
 							? paragraphs

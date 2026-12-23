@@ -5,13 +5,11 @@ const BIRTHDAY_PHRASES = [
 	"És mesmo canss",
 	"Mais um ano a fatigar",
 	"Não te esqueças de trazer bolo para a reunião",
-	"A idade é só um número. O bolo é que é obrigatório",
-	"Hoje tens autorização para repetir sobremesa",
-	"Parabéns por mais uma volta ao sol sem perder o passe",
-	"Que nunca te falte café, bolo e desculpas para faltar à reunião",
-	"Mais um nível desbloqueado. As costas que atualizem depois",
-	"Hoje a dieta fica oficialmente suspensa",
-	"Que este ano venha com menos deadlines e mais bolo",
+	"Não é porque fazes anos que não precisas de dar review",
+	"A cada ano ficas mais sábio... ou só mais cansado",
+	"Não é porque é o teu dia que podes escapar às reuniões",
+	"Mais um ano e ainda aqui estamos, a lutar contra o curso",
+	"Sei que fazes anos, mas podias dar à UNI um teste de presente",
 ];
 
 function snapshotKey(dateIso: string): string {
