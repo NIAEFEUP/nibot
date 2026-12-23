@@ -5,7 +5,6 @@ export const helpCommand: Command = {
 	id: 1,
 	name: "/help",
 	description: "❓ Explore available commands",
-	visibility: "public",
 	execute({ commands }) {
 		return createCardMessage({
 			id: "help",
