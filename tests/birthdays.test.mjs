@@ -24,6 +24,7 @@ function testEnv() {
 			},
 			BIRTHDAYS_HMAC_SECRET: secret,
 			BIRTHDAYS_SPACE_ID: "BIRTHDAY123",
+			BIRTHDAYS_FEATURE: "1",
 			GOOGLE_CHAT: {
 				fetch: async () => {
 					throw new Error("Unmocked federation request");
@@ -59,6 +60,27 @@ const snapshot = {
 		{ key: "row-13", name: "Sam Example", chatUserId: null },
 	],
 };
+
+test("birthday announcement switch disables scheduled work even with the local force flag", async (t) => {
+	const { env } = testEnv();
+	t.mock.method(env.NIBOT_BIRTHDAYS_STATE, "get", async () => {
+		assert.fail("Disabled announcements must not read KV");
+	});
+	t.mock.method(env.GOOGLE_CHAT, "fetch", async () => {
+		assert.fail("Disabled announcements must not send Chat messages");
+	});
+	env.BIRTHDAYS_DEV_FORCE = "1";
+	for (const flag of [undefined, "0", "invalid"]) {
+		env.BIRTHDAYS_FEATURE = flag;
+		await worker.default.scheduled(
+			{
+				cron: "0 8-11 * * *",
+				scheduledTime: Date.parse("2026-12-22T09:00:00Z"),
+			},
+			env,
+		);
+	}
+});
 
 test("birthday snapshot endpoint authenticates, validates, and stores the payload", async () => {
 	const { env } = testEnv();

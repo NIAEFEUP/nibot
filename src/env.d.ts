@@ -16,6 +16,8 @@ interface Env {
 	MEALS_DEV_FORCE?: string;
 	/** Google Chat space ID for birthday announcements. */
 	BIRTHDAYS_SPACE_ID: string;
+	/** Enables scheduled birthday announcements only when set to `"1"`. */
+	BIRTHDAYS_FEATURE?: string;
 	/** HMAC key shared with the Apps Script birthday snapshot sender. */
 	BIRTHDAYS_HMAC_SECRET: string;
 	/** KV snapshot cache and per-person delivery markers. */

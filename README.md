@@ -72,6 +72,7 @@ service account key or OAuth token is stored in the repository or Worker secrets
 | `MEALS_SPACE_ID`          | Destination ID for daily menus               |
 | `NIBOT_BIRTHDAYS_STATE`   | KV cache for snapshots and per-person delivery markers |
 | `BIRTHDAYS_SPACE_ID`      | Destination ID for birthday announcements    |
+| `BIRTHDAYS_FEATURE`       | `1` enables scheduled announcements; `0` or unset disables them |
 | `BIRTHDAYS_HMAC_SECRET`   | Shared secret for signed Apps Script snapshots |
 | `MEALS_DEV_FORCE`         | Local-only: `1` bypasses the Lisbon time gate |
 | `BIRTHDAYS_DEV_FORCE`     | Local-only: `1` bypasses the birthday time gate |

@@ -184,6 +184,9 @@ Configure these values in the Cloudflare dashboard under the Worker’s **Settin
 
 - `MEALS_SPACE_ID`: meals destination space ID (omit `spaces/`).
 - `BIRTHDAYS_SPACE_ID`: `aniversários` destination space ID (omit `spaces/`).
+- `BIRTHDAYS_FEATURE`: plain-text variable (`1` enables scheduled birthday
+  announcements, `0` or unset disables them). The command and snapshot endpoint
+  remain available in either case.
 - `BIRTHDAYS_HMAC_SECRET`: a high-entropy secret, also stored in the Apps Script
   project’s Script Properties when the sender is added. Do not commit it.
 

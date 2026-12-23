@@ -22,6 +22,10 @@ export const dailyBirthdaysJob: ScheduledJob = {
 	name: "Birthday announcements",
 	cron: "0 8-11 * * *",
 	async execute({ env, scheduledTime }) {
+		if (env.BIRTHDAYS_FEATURE !== "1") {
+			console.log("Skipping birthdays: scheduled announcements are disabled");
+			return;
+		}
 		const now = lisbonNow(scheduledTime);
 		if (
 			(now.hour < 9 || now.hour > 11 || now.minute !== 0) &&

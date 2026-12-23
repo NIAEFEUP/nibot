@@ -93,6 +93,10 @@ column. Use an opaque stable key such as a hashed member ID, not the email.
 
 - Create the Google Chat space `aniversários`, add NI Bot, and set
   `BIRTHDAYS_SPACE_ID` in the Worker to the ID without the `spaces/` prefix.
+- Set the plain-text `BIRTHDAYS_FEATURE` variable in the Worker dashboard to
+  `1` to enable scheduled announcements or `0` to disable them. If unset, the
+  scheduled announcements are disabled. `/birthdays` and the snapshot endpoint
+  continue to work regardless of this setting.
 - Set `BIRTHDAYS_HMAC_SECRET` as a Cloudflare Worker secret and as an Apps Script
   Script Property with the same value.
 - The Worker binding and desired namespace title are `NIBOT_BIRTHDAYS_STATE`.
