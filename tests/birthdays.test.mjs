@@ -121,14 +121,14 @@ test("birthday announcement uses a real mention or safely falls back to the name
 	});
 	await worker.default.scheduled(
 		{
-			cron: "0 8,9 * * *",
+			cron: "0 8-11 * * *",
 			scheduledTime: Date.parse("2026-12-22T08:00:00Z"),
 		},
 		env,
 	);
 	assert.equal(calls.length, 0);
 	await worker.default.scheduled(
-		{ cron: "0 8,9 * * *", scheduledTime: Date.parse("2026-12-22T09:00:00Z") },
+		{ cron: "0 8-11 * * *", scheduledTime: Date.parse("2026-12-22T09:00:00Z") },
 		env,
 	);
 	assert.equal(calls.length, 2);
@@ -144,7 +144,7 @@ test("birthday announcement uses a real mention or safely falls back to the name
 	assert.doesNotMatch(calls[1].body.text, /<users\/all>|[*_~`]/);
 	const before = calls.length;
 	await worker.default.scheduled(
-		{ cron: "0 8,9 * * *", scheduledTime: Date.parse("2026-12-22T09:00:00Z") },
+		{ cron: "0 8-11 * * *", scheduledTime: Date.parse("2026-12-22T09:00:00Z") },
 		env,
 	);
 	assert.equal(calls.length, before);
@@ -165,7 +165,7 @@ test("birthday delivery retries only failed recipients with the same request ID"
 		return new Response("{}", { status: 200 });
 	});
 	const event = {
-		cron: "0 8,9 * * *",
+		cron: "0 8-11 * * *",
 		scheduledTime: Date.parse("2026-12-22T09:00:00Z"),
 	};
 	await assert.rejects(worker.default.scheduled(event, env), AggregateError);
@@ -190,13 +190,13 @@ test("birthday cron selects 09:00 Lisbon through daylight saving changes", async
 		return new Response("{}", { status: 200 });
 	});
 	for (const [iso, rightHour, wrongHour] of [
-		["2026-03-29", "08", "09"],
+		["2026-03-29", "08", "07"],
 		["2026-10-25", "09", "08"],
 	]) {
 		const before = calls.length;
 		await worker.default.scheduled(
 			{
-				cron: "0 8,9 * * *",
+				cron: "0 8-11 * * *",
 				scheduledTime: Date.parse(`${iso}T${wrongHour}:00:00Z`),
 			},
 			env,
@@ -204,7 +204,7 @@ test("birthday cron selects 09:00 Lisbon through daylight saving changes", async
 		assert.equal(calls.length, before);
 		await worker.default.scheduled(
 			{
-				cron: "0 8,9 * * *",
+				cron: "0 8-11 * * *",
 				scheduledTime: Date.parse(`${iso}T${rightHour}:00:00Z`),
 			},
 			env,
@@ -249,4 +249,61 @@ test("birthday command bounds large snapshots and escapes card content", async (
 	assert.match(body, /A&amp;B ‹users\/all›/);
 	assert.match(body, /80 more birthday/);
 	assert.doesNotMatch(body, /<users\/all>|\*bold\*/);
+});
+
+test("late snapshots recover at 10:00 and rejected mentions fall back to names", async (t) => {
+	const { env, values } = testEnv();
+	const calls = [];
+	t.mock.method(env.GOOGLE_CHAT, "fetch", async (url, options) => {
+		const body = JSON.parse(options.body);
+		calls.push({ url: String(url), text: body.text });
+		if (body.text.includes("<users/123456789>")) {
+			return new Response(
+				JSON.stringify({ error: { message: "Invalid user mention" } }),
+				{ status: 400 },
+			);
+		}
+		return new Response("{}", { status: 200 });
+	});
+	const event = {
+		cron: "0 8-11 * * *",
+		scheduledTime: Date.parse("2026-12-22T09:00:00Z"),
+	};
+	await worker.default.scheduled(event, env);
+	assert.equal(calls.length, 0);
+	values.set(
+		`birthdays:snapshot:${snapshot.dateIso}`,
+		JSON.stringify({ ...snapshot, people: [snapshot.people[0]] }),
+	);
+	await worker.default.scheduled(
+		{ ...event, scheduledTime: Date.parse("2026-12-22T10:00:00Z") },
+		env,
+	);
+	assert.equal(calls.length, 2);
+	assert.equal(calls[0].url, calls[1].url);
+	assert.match(calls[1].text, /^Parabéns, Alex Example!/);
+	await worker.default.scheduled(
+		{ ...event, scheduledTime: Date.parse("2026-12-22T11:00:00Z") },
+		env,
+	);
+	assert.equal(calls.length, 2);
+});
+
+test("birthday rate limits retry the same request ID", async (t) => {
+	const { env, values } = testEnv();
+	values.set(
+		`birthdays:snapshot:${snapshot.dateIso}`,
+		JSON.stringify({ ...snapshot, people: [snapshot.people[0]] }),
+	);
+	const calls = [];
+	t.mock.method(env.GOOGLE_CHAT, "fetch", async (url) => {
+		calls.push(String(url));
+		return new Response("{}", { status: calls.length === 1 ? 429 : 200 });
+	});
+	await worker.default.scheduled(
+		{ cron: "0 8-11 * * *", scheduledTime: Date.parse("2026-12-22T09:00:00Z") },
+		env,
+	);
+	assert.equal(calls.length, 2);
+	assert.equal(calls[0], calls[1]);
 });

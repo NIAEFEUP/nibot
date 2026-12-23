@@ -19,10 +19,13 @@ same snapshot and responds synchronously with a card. Successful sends get a
 per-person KV marker, so a rerun skips messages already confirmed by Google
 Chat. Stable Chat API request IDs cover a delivery whose response is lost.
 
-The birthday job runs from `0 8,9 * * *` in UTC. Cloudflare Cron Triggers are
-UTC-based, so the Worker has two possible trigger hours configured. Its Lisbon
-time check sends on only one of them each day: 08:00 UTC in summer and 09:00 UTC
-in winter. That produces one birthday announcement run per day at 09:00 Lisbon.
+The birthday job runs from `0 8-11 * * *` in UTC. Cloudflare Cron Triggers are
+UTC-based. The first delivery attempt is at 09:00 Lisbon (08:00 UTC in summer,
+09:00 UTC in winter). Recovery runs at 10:00 and 11:00 Lisbon process late
+snapshots and retry failed deliveries. Successful deliveries are skipped.
+Messages are sent sequentially, with at least 1.1 seconds between API calls.
+HTTP 429 responses are retried twice with exponential backoff; explicit mention
+validation errors fall back to the display name.
 
 ## Snapshot request
 

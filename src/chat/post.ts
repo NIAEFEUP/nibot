@@ -2,18 +2,22 @@ import type { ChatPayload, ChatTextMessage } from "./message";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
+export type ChatDeliveryResult =
+	| { ok: true }
+	| { ok: false; status?: number; mentionRejected?: boolean };
+
 /** Sends as NI Bot through the keyless Google Cloud federated credential binding. */
-export async function postToSpace(
+export async function deliverToSpace(
 	env: Env,
 	spaceId: string,
 	message: ChatPayload | ChatTextMessage,
 	requestId: string,
-): Promise<boolean> {
+): Promise<ChatDeliveryResult> {
 	if (!spaceId || !/^[A-Za-z0-9_-]+$/.test(spaceId) || !env.GOOGLE_CHAT) {
 		console.error(
 			"Chat space ID or federated credential binding missing or invalid",
 		);
-		return false;
+		return { ok: false };
 	}
 
 	try {
@@ -27,17 +31,29 @@ export async function postToSpace(
 			body: JSON.stringify(message),
 			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 		});
-		if (!response.ok) {
-			console.error(`Chat message creation returned ${response.status}`);
-			return false;
+		if (response.ok) return { ok: true };
+		console.error(`Chat message creation returned ${response.status}`);
+		// Only fall back after an explicit mention-related validation error.
+		let mentionRejected = false;
+		if (response.status === 400) {
+			const body = await response.text();
+			mentionRejected = /\bmention(?:s|ed|ing)?\b/i.test(body);
 		}
-		return true;
+		return { ok: false, status: response.status, mentionRejected };
 	} catch (error) {
-		// The binding reports federation error codes without exposing credentials.
 		console.error(
 			"Chat authentication or message delivery failed:",
 			error instanceof Error ? error.message : "Unknown error",
 		);
-		return false;
+		return { ok: false };
 	}
+}
+
+export async function postToSpace(
+	env: Env,
+	spaceId: string,
+	message: ChatPayload | ChatTextMessage,
+	requestId: string,
+): Promise<boolean> {
+	return (await deliverToSpace(env, spaceId, message, requestId)).ok;
 }

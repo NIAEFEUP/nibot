@@ -39,12 +39,13 @@ for the workflow to add and register a command.
 | Cron (UTC)      | Job                              |
 | --------------- | -------------------------------- |
 | `30 9,10 * * *` | Daily menu at 10:30 Europe/Lisbon |
-| `0 8,9 * * *`   | Birthday posts at 09:00 Europe/Lisbon |
+| `0 8-11 * * *`   | Birthday posts at 09:00 Europe/Lisbon |
 
 The meals trigger fires at 09:30 and 10:30 UTC; the birthday triggers fire at
-08:00 and 09:00 UTC. Cloudflare cron schedules are UTC-based. Each job uses the
-original scheduled event timestamp to select the correct Lisbon-time run across
-daylight-saving changes, so birthdays are posted only once daily at 09:00.
+hourly from 08:00 through 11:00 UTC. Cloudflare cron schedules are UTC-based.
+Each job uses the original scheduled event timestamp to select the correct Lisbon
+time. Birthdays first post at 09:00 local time, with recovery at 10:00 and 11:00
+for late snapshots or failed deliveries. Confirmed deliveries are skipped.
 Scheduled posts use stable request IDs for API-level deduplication.
 
 ## Message format
@@ -108,7 +109,7 @@ Copy `.dev.vars.example` to `.dev.vars` for a local test space ID and set
 
 ```sh
 curl --get --data-urlencode 'cron=30 9,10 * * *' http://localhost:8787/__scheduled
-curl --get --data-urlencode 'cron=0 8,9 * * *' http://localhost:8787/__scheduled
+curl --get --data-urlencode 'cron=0 8-11 * * *' http://localhost:8787/__scheduled
 ```
 
 Cloudflare's federated credentials require a deployed Worker identity. Local

@@ -199,8 +199,8 @@ for plain-text messages because Google Chat mentions are supported in text.
    with a mocked federated binding in tests.
 
 The daily menu job runs only at 10:30 Lisbon time across daylight saving changes.
-The birthday job runs only at 09:00 Lisbon time from the signed snapshot Apps
-Script cached in `NIBOT_BIRTHDAYS_STATE`. Delivery markers are written per member only
+The birthday job first runs at 09:00 Lisbon time, with recovery at 10:00 and
+11:00, from the signed snapshot Apps Script cached in `NIBOT_BIRTHDAYS_STATE`. Delivery markers are written per member only
 after the Chat API confirms the message. The `/birthdays` command reads that same
 date-specific cache. The existing Apps Script is not part of this repository and
 must be updated separately after the Worker integration is verified.

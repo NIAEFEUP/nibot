@@ -217,7 +217,7 @@ can be a plain Worker variable; the HMAC signing secret must be a secret. The
 Worker binding replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is
 required. Do not set `MEALS_DEV_FORCE` or `BIRTHDAYS_DEV_FORCE` in production.
 The configured cron expressions are `30 9,10 * * *` for 10:30 Lisbon meals and
-`0 8,9 * * *` for 09:00 Lisbon birthdays; job handlers select the correct
+`0 8-11 * * *` for 09:00 Lisbon birthdays with recovery at 10:00 and 11:00; job handlers select the correct
 occurrence through daylight-saving changes.
 
 ## 5. Verify delivery and clean up

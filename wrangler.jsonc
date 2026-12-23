@@ -40,7 +40,7 @@
 	"triggers": {
 		// Meals: 10:30 Europe/Lisbon. Birthdays: 09:00 Europe/Lisbon.
 		// Both pairs are guarded against DST in their job handlers.
-		"crons": ["30 9,10 * * *", "0 8,9 * * *"]
+		"crons": ["30 9,10 * * *", "0 8-11 * * *"]
 	},
 	"kv_namespaces": [
 		{
