@@ -55,13 +55,17 @@ export async function handleChatEvent(
 				? Number(id)
 				: Number.NaN;
 		const text = payload.message?.argumentText ?? payload.message?.text;
-		const result = await dispatchCommand(commandId, {
-			env,
-			arguments: typeof text === "string" ? text : "",
-			spaceName: payload.space?.name,
-			threadName: payload.thread?.name ?? payload.message?.thread?.name,
-			userName: chat.user?.name,
-		}, true);
+		const result = await dispatchCommand(
+			commandId,
+			{
+				env,
+				arguments: typeof text === "string" ? text : "",
+				spaceName: payload.space?.name,
+				threadName: payload.thread?.name ?? payload.message?.thread?.name,
+				userName: chat.user?.name,
+			},
+			true,
+		);
 		if ("message" in result) {
 			return createMessageAction(
 				result.message,

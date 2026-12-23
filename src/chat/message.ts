@@ -20,13 +20,19 @@ export interface ChatTextMessage {
 }
 
 /** Google Workspace add-on action for replying to the current interaction. */
-export function createMessageAction(message: ChatPayload, privateMessageViewer?: string) {
+export function createMessageAction(
+	message: ChatPayload,
+	privateMessageViewer?: string,
+) {
 	return {
 		hostAppDataAction: {
 			chatDataAction: {
 				createMessageAction: {
 					message: privateMessageViewer
-						? { ...message, privateMessageViewer: { name: privateMessageViewer } }
+						? {
+								...message,
+								privateMessageViewer: { name: privateMessageViewer },
+							}
 						: message,
 				},
 			},

@@ -57,7 +57,9 @@ export async function dispatchCommand(
 	commandId: number,
 	input: CommandInput,
 	withVisibility = false,
-): Promise<ChatPayload | { message: ChatPayload; visibility: "private" | "public" }> {
+): Promise<
+	ChatPayload | { message: ChatPayload; visibility: "private" | "public" }
+> {
 	const command = commandRegistry.get(commandId);
 	if (!command)
 		return noticeCard(
