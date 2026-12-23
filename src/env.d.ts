@@ -10,6 +10,8 @@
  * Set these with `wrangler secret put <NAME>` (or in `.dev.vars` locally).
  */
 interface Env {
+	/** One serialized Durable Object per Lisbon day and Chat space. */
+	LUNCH_POLLS: DurableObjectNamespace;
 	/** Google Chat space ID (without the spaces/ prefix). */
 	MEALS_SPACE_ID: string;
 	/** Local dev only: `"1"` bypasses the 10:30 Europe/Lisbon window check. */

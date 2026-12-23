@@ -7,7 +7,22 @@ export interface ChatPayload {
 			header: { title: string; subtitle?: string };
 			sections: {
 				header?: string;
-				widgets: { textParagraph: { text: string } }[];
+				widgets: (
+					| { textParagraph: { text: string } }
+					| {
+							buttonList: {
+								buttons: {
+									text: string;
+									onClick: {
+										action: {
+											function: string;
+											parameters: { key: string; value: string }[];
+										};
+									};
+								}[];
+							};
+					  }
+				)[];
 			}[];
 		};
 	}[];
@@ -17,6 +32,12 @@ export interface ChatPayload {
 export interface ChatTextMessage {
 	text: string;
 	markupSyntax: "MARKUP_SYNTAX_CHAT";
+}
+
+export interface ChatMessageResource {
+	name: string;
+	space?: { name?: string };
+	thread?: { name?: string };
 }
 
 /** Google Workspace add-on action for replying to the current interaction. */

@@ -232,3 +232,25 @@ test("oversized provider text is bounded without hiding other meal sections", ()
 	assert.match(body, /More dishes/);
 	assert.match(body, /<b>🍲 Soup:<\/b> Sopa de legumes/);
 });
+
+test("scheduled menu poll renders lunch actions while /food remains poll-free", () => {
+	const scheduled = buildMealsCard(
+		{ dateIso, sasLunch: null, sasDinner: null, multirest: null },
+		{ space: "spaces/FOOD123" },
+	);
+	const body = JSON.stringify(scheduled);
+	assert.match(body, /🍴 Quem almoça hoje\?/);
+	assert.match(body, /Bar de Minas \(0\)/);
+	assert.match(body, /Cantina FEUP \(0\)/);
+	assert.match(body, /Cancelar voto/);
+	assert.equal(scheduled.cardsV2[0].card.sections.length, 2);
+	const command = JSON.stringify(
+		buildMealsCard({
+			dateIso,
+			sasLunch: null,
+			sasDinner: null,
+			multirest: null,
+		}),
+	);
+	assert.doesNotMatch(command, /lunchVote|Quem almoça hoje/);
+});

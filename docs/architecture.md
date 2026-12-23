@@ -22,6 +22,8 @@ flowchart TD
   Features --> FoodService[Food service and providers]
   FeatureJob --> Notification[Shared notification delivery]
   Notification --> ChatAPI[Google Chat API]
+  Events --> LunchPoll[Date and space scoped LunchPoll Durable Object]
+  LunchPoll --> ChatAPI
   Notification --> FoodService
   FoodService --> Card[Shared HTML card renderer]
   Features --> Card
@@ -95,6 +97,14 @@ Interaction responses are returned as `createMessageAction` in the originating
 space. Proactive notifications use Workload Identity Federation and the Chat API
 to send as NI Bot. See [deployment and authentication](deployment.md) for the
 trust configuration.
+
+The scheduled food card adds lunch voting buttons. `/food` uses the same menu
+renderer without poll controls. Votes are keyed by authenticated Chat user
+resource name in a `LunchPoll` Durable Object named for the Lisbon date and
+space. The object serializes changes, refreshes the scheduled card, and keeps a
+single reply in the menu message thread current. The poll rejects cards from a
+previous Lisbon day or a different space. The Durable Object expires its saved
+voter data after 24 hours.
 
 The dispatcher supplies a common `CommandContext` with normalized argument text,
 optional Google Chat resource names, environment bindings, command metadata for

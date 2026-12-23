@@ -14,6 +14,11 @@ interface CardOptions {
 	subtitle?: string;
 	fallbackText: string;
 	sections: readonly CardSection[];
+	buttons?: readonly {
+		text: string;
+		action: string;
+		parameters: Record<string, string>;
+	}[];
 }
 
 /** Static markup is trusted; interpolated plain text is escaped and made non-linking. */
@@ -38,14 +43,69 @@ export function createCardMessage(options: CardOptions): ChatPayload {
 				cardId: options.id,
 				card: {
 					header: { title: options.title, subtitle: options.subtitle },
-					sections: options.sections.map(({ header, paragraphs }) => ({
-						header,
-						widgets: paragraphs.map((text) => ({ textParagraph: { text } })),
-					})),
+					sections: [
+						...options.sections.map(({ header, paragraphs }) => ({
+							header,
+							widgets: paragraphs.map((text) => ({ textParagraph: { text } })),
+						})),
+						...(options.buttons?.length
+							? [
+									{
+										widgets: [
+											{
+												buttonList: {
+													buttons: options.buttons.map(
+														({ text, action, parameters }) => ({
+															text,
+															onClick: {
+																action: {
+																	function: action,
+																	parameters: Object.entries(parameters).map(
+																		([key, value]) => ({ key, value }),
+																	),
+																},
+															},
+														}),
+													),
+												},
+											},
+										],
+									},
+								]
+							: []),
+					],
 				},
 			},
 		],
 	};
+}
+
+export function addCardButtons<T extends ChatPayload>(
+	message: T,
+	buttons: NonNullable<CardOptions["buttons"]>,
+): T {
+	const card = message.cardsV2[0]?.card;
+	if (card)
+		card.sections.push({
+			widgets: [
+				{
+					buttonList: {
+						buttons: buttons.map(({ text, action, parameters }) => ({
+							text,
+							onClick: {
+								action: {
+									function: action,
+									parameters: Object.entries(parameters).map(
+										([key, value]) => ({ key, value }),
+									),
+								},
+							},
+						})),
+					},
+				},
+			],
+		});
+	return message;
 }
 
 /** Standard compact card for guidance, status, or an actionable error. */

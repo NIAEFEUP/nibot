@@ -3,6 +3,8 @@ import { handleBirthdaySnapshotRequest } from "./features/birthdays/ingress";
 import { dispatchScheduledJobs } from "./jobs/dispatch";
 import { scheduledJobs } from "./jobs/registry";
 
+export { LunchPoll } from "./features/food/poll";
+
 /** List local cron test commands from the same registry used to execute them. */
 function statusPage(): string {
 	const commands = scheduledJobs.map(({ name, cron }) => {

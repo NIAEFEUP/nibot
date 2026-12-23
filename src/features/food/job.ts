@@ -2,6 +2,7 @@ import { sendScheduledNotification } from "../../jobs/notifications";
 import type { ScheduledJob } from "../../jobs/types";
 import { lisbonNow } from "../../shared/dates";
 import { buildMealsCard, hasPublishedMenu } from "./message";
+import { initializeLunchPoll } from "./poll";
 import { fetchTodayMenus } from "./service";
 
 /** The two UTC triggers account for Lisbon's daylight saving time. */
@@ -16,12 +17,25 @@ export const dailyMealsJob: ScheduledJob = {
 			);
 			return;
 		}
+		const space = `spaces/${env.MEALS_SPACE_ID}`;
 		await sendScheduledNotification(env, {
 			spaceId: env.MEALS_SPACE_ID,
 			requestId: `meals-${now.iso}`,
 			async prepare() {
 				const menus = await fetchTodayMenus(now.iso);
-				return hasPublishedMenu(menus) ? buildMealsCard(menus) : null;
+				return hasPublishedMenu(menus)
+					? buildMealsCard(menus, { space })
+					: null;
+			},
+			async onDelivered(message) {
+				if (message?.name)
+					await initializeLunchPoll(
+						env,
+						now.iso,
+						space,
+						message.name,
+						message.thread?.name,
+					);
 			},
 		});
 	},

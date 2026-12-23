@@ -126,7 +126,13 @@ test("scheduled meal posts use Lisbon event time, same HTML card and stable requ
 	);
 	assert.deepEqual(
 		posts[0].body,
-		JSON.parse(JSON.stringify(buildMealsCard(await fetchTodayMenus(dateIso)))),
+		JSON.parse(
+			JSON.stringify(
+				buildMealsCard(await fetchTodayMenus(dateIso), {
+					space: "spaces/FOOD123",
+				}),
+			),
+		),
 	);
 	assert.match(JSON.stringify(posts[0].body), /<b>🍲 Soup:<\/b>/);
 	assert.doesNotMatch(JSON.stringify(posts[0].body), /Sobremesas|Maçã/);

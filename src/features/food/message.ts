@@ -1,4 +1,4 @@
-import { createCardMessage, html } from "../../chat/cards";
+import { addCardButtons, createCardMessage, html } from "../../chat/cards";
 import type { ChatPayload } from "../../chat/message";
 import { formatPtShortDate } from "../../shared/dates";
 import type { DailyMenus, DayMenu } from "./types";
@@ -70,7 +70,10 @@ function dishParagraph(menu: DayMenu): string {
 }
 
 /** Identical structured menu rendering for /food and the daily notification. */
-export function buildMealsCard(menus: DailyMenus): ChatPayload {
+export function buildMealsCard(
+	menus: DailyMenus,
+	poll?: { space: string; counts?: [number, number] },
+): ChatPayload {
 	const periods = mealPeriods(menus);
 	const date = formatPtShortDate(menus.dateIso);
 	const allUnpublished = periods.every(({ menu }) => menu === null);
@@ -96,11 +99,43 @@ export function buildMealsCard(menus: DailyMenus): ChatPayload {
 							? [dishParagraph(menu)]
 							: [unavailableMessage(menu)],
 				}));
-	return createCardMessage({
+	const card = createCardMessage({
 		id: `ementas-${menus.dateIso}`,
 		title: "🍽️ Today's Menus",
 		subtitle: date,
 		fallbackText,
 		sections,
 	});
+	if (poll)
+		addCardButtons(card, [
+			{
+				text: `Bar de Minas (${poll.counts?.[0] ?? 0})`,
+				action: "lunchVote",
+				parameters: { date: menus.dateIso, space: poll.space, location: "bar" },
+			},
+			{
+				text: `Cantina FEUP (${poll.counts?.[1] ?? 0})`,
+				action: "lunchVote",
+				parameters: {
+					date: menus.dateIso,
+					space: poll.space,
+					location: "cantina",
+				},
+			},
+			{
+				text: "Cancelar voto",
+				action: "lunchVote",
+				parameters: {
+					date: menus.dateIso,
+					space: poll.space,
+					location: "cancel",
+				},
+			},
+		]);
+	if (poll) {
+		const cardSections = card.cardsV2[0].card.sections;
+		const section = cardSections[cardSections.length - 1];
+		if (section) section.header = "🍴 Quem almoça hoje?";
+	}
+	return card;
 }

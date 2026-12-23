@@ -50,5 +50,11 @@
 		{
 			"binding": "NIBOT_BIRTHDAYS_STATE"
 		}
+	],
+	"durable_objects": {
+		"bindings": [{ "name": "LUNCH_POLLS", "class_name": "LunchPoll" }]
+	},
+	"migrations": [
+		{ "tag": "v1-lunch-polls", "new_sqlite_classes": ["LunchPoll"] }
 	]
 }

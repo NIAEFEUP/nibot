@@ -1,14 +1,18 @@
 /** Routes Google Workspace add-on events and returns synchronous DataActions. */
 import { dispatchCommand } from "../commands/dispatch";
+import { castLunchVote } from "../features/food/poll";
+import { lisbonNow } from "../shared/dates";
 import { createCardMessage, html, noticeCard } from "./cards";
 import { createMessageAction } from "./message";
 
 interface ChatEvent {
 	chat?: {
-		user?: { name?: string };
 		addedToSpacePayload?: unknown;
 		removedFromSpacePayload?: unknown;
 		messagePayload?: unknown;
+		space?: { name?: string };
+		buttonClickedPayload?: { message?: { space?: { name?: string } } };
+		user?: { name?: string; displayName?: string };
 		appCommandPayload?: {
 			appCommandMetadata?: { appCommandId?: number | string };
 			space?: { name?: string };
@@ -48,6 +52,38 @@ export async function handleChatEvent(
 	if (chat.removedFromSpacePayload) return {};
 
 	const payload = chat.appCommandPayload;
+	const action = (
+		body as {
+			commonEventObject?: {
+				parameters?: Record<string, string>;
+				user?: { name?: string; displayName?: string };
+			};
+			chat?: {
+				user?: { name?: string; displayName?: string };
+				space?: { name?: string };
+			};
+		}
+	)?.commonEventObject;
+	const parameters = action?.parameters;
+	if (parameters?.date && parameters.space && parameters.location) {
+		const date = parameters.date;
+		const identity = chat.user?.name ?? action?.user?.name;
+		const space =
+			payload?.space?.name ??
+			chat.space?.name ??
+			chat.buttonClickedPayload?.message?.space?.name;
+		if (date !== lisbonNow().iso || space !== parameters.space || !identity)
+			return {};
+		await castLunchVote(env, {
+			date,
+			space,
+			user: identity,
+			displayName:
+				chat.user?.displayName ?? action?.user?.displayName ?? identity,
+			location: parameters.location,
+		});
+		return {};
+	}
 	if (payload) {
 		const id = payload.appCommandMetadata?.appCommandId;
 		const commandId =

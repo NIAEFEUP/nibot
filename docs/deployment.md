@@ -162,6 +162,20 @@ exports the complete current set of commands for later synchronization.
 
 ## 4. Configure and deploy Cloudflare
 
+The `LUNCH_POLLS` Durable Object binding and the `v1-lunch-polls` SQLite class
+migration are declared in `wrangler.jsonc`. The first deployment with this
+configuration creates the Durable Object class; no KV namespace or secret is
+needed. Keep the migration tag in later releases and use a new tag for future
+class migrations. The existing `GOOGLE_CHAT` keyless binding handles both menu
+message edits and the summary reply. Do not deploy this change until the Chat
+app configuration subscribes to card click (`CARD_CLICKED`) events and delivers
+them to the existing `/chat/events` endpoint.
+
+After deploying, run the scheduled job in the meals space and verify that the
+card shows the three lunch poll buttons, a click changes its count, and one
+thread reply lists the voters. `/food` should still show menus without buttons.
+No slash command registration changes are required.
+
 The following binding is already in `wrangler.jsonc` and will be created on
 `nibot` by Wrangler during deployment.
 
