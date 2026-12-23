@@ -88,7 +88,7 @@ test("registry uses consecutive IDs, validates duplicate commands, and exposes a
 	);
 	const { env } = testEnv();
 	const message = readMessage(await handleChatEvent(commandEvent("1"), env));
-	assert.equal(message.privateMessageViewer, undefined);
+	assert.deepEqual(message.privateMessageViewer, { name: "users/123" });
 	for (const command of commands) {
 		assert.ok(cardHtml(message).includes(`<b>${command.name}</b>`));
 		assert.ok(cardHtml(message).includes(html`${command.description}`));
