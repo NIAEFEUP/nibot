@@ -18,6 +18,8 @@ export interface CommandContext {
 }
 
 export interface Command extends CommandMetadata {
+	/** Visibility of the synchronous command reply. Private unless explicitly public. */
+	visibility?: "private" | "public";
 	/** Optional localized fallback for unexpected command failures or timeouts. */
 	errorTitle?: string;
 	errorMessage?: string;

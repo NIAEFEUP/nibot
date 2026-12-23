@@ -56,12 +56,16 @@ export async function executeCommand(
 export async function dispatchCommand(
 	commandId: number,
 	input: CommandInput,
-): Promise<ChatPayload> {
+	withVisibility = false,
+): Promise<ChatPayload | { message: ChatPayload; visibility: "private" | "public" }> {
 	const command = commandRegistry.get(commandId);
 	if (!command)
 		return noticeCard(
 			"Unknown command",
 			"Use /help to see the available commands.",
 		);
-	return executeCommand(command, input);
+	const message = await executeCommand(command, input);
+	return withVisibility
+		? { message, visibility: command.visibility ?? "private" }
+		: message;
 }

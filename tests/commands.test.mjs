@@ -88,6 +88,7 @@ test("registry uses consecutive IDs, validates duplicate commands, and exposes a
 	);
 	const { env } = testEnv();
 	const message = readMessage(await handleChatEvent(commandEvent("1"), env));
+	assert.equal(message.privateMessageViewer, undefined);
 	for (const command of commands) {
 		assert.ok(cardHtml(message).includes(`<b>${command.name}</b>`));
 		assert.ok(cardHtml(message).includes(html`${command.description}`));
@@ -204,6 +205,7 @@ test("food command uses the shared card renderer and responds synchronously", as
 		assert.fail(`Unexpected request: ${url}`);
 	});
 	const food = readMessage(await handleChatEvent(commandEvent(2), env));
+	assert.deepEqual(food.privateMessageViewer, { name: "users/123" });
 	assert.match(cardHtml(food), /Please check back later/);
 	assert.match(cardHtml(food), /<b>Menus not yet published<\/b>/);
 });
