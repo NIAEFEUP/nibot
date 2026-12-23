@@ -13,6 +13,12 @@ export interface ChatPayload {
 	}[];
 }
 
+/** Plain text allows asynchronous Chat API messages to contain user mentions. */
+export interface ChatTextMessage {
+	text: string;
+	markupSyntax: "MARKUP_SYNTAX_CHAT";
+}
+
 /** Google Workspace add-on action for replying to the current interaction. */
 export function createMessageAction(message: ChatPayload) {
 	return {

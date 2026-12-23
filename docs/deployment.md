@@ -21,7 +21,7 @@ The repository's `wrangler.jsonc` already specifies these non-secret values.
 | Google Cloud project number | `528130578805` |
 | Service account ID | `nibot-chat` |
 | Service account email | `nibot-chat@nifeup-nibot.iam.gserviceaccount.com` |
-| Workload identity pool | `nibot-workers` |
+| Workload identity pool | `ni-bot-workers` |
 | OIDC provider ID | `cloudflare` |
 | Cloudflare Worker name | `nibot` |
 | Federated binding | `GOOGLE_CHAT` |
@@ -89,13 +89,13 @@ guide](https://developers.google.com/workspace/chat/authenticate-authorize-chat-
 ### Create the identity pool and OIDC provider
 
 ```bash
-gcloud iam workload-identity-pools create nibot-workers \
+gcloud iam workload-identity-pools create ni-bot-workers \
   --project="$GCP_PROJECT_ID" --location=global \
   --display-name='NI Bot Cloudflare Workers'
 
 gcloud iam workload-identity-pools providers create-oidc cloudflare \
   --project="$GCP_PROJECT_ID" --location=global \
-  --workload-identity-pool=nibot-workers \
+  --workload-identity-pool=ni-bot-workers \
   --display-name='NI Bot Cloudflare federated credentials' \
   --issuer-uri="https://oidc.cloudflare.com/accounts/$CF_ACCOUNT_ID/federated" \
   --attribute-mapping='google.subject=assertion.sub' \
@@ -114,7 +114,7 @@ gcloud iam service-accounts add-iam-policy-binding \
   "nibot-chat@$GCP_PROJECT_ID.iam.gserviceaccount.com" \
   --project="$GCP_PROJECT_ID" \
   --role=roles/iam.workloadIdentityUser \
-  --member="principal://iam.googleapis.com/projects/$GCP_PROJECT_NUMBER/locations/global/workloadIdentityPools/nibot-workers/subject/worker:$CF_WORKER_ID"
+  --member="principal://iam.googleapis.com/projects/$GCP_PROJECT_NUMBER/locations/global/workloadIdentityPools/ni-bot-workers/subject/worker:$CF_WORKER_ID"
 ```
 
 The binding is on the dedicated service account. Cloudflare exchanges its
@@ -134,9 +134,10 @@ The Google-managed add-on service account shown under Connection settings is
 used for inbound request verification. The `nibot-chat` service account created
 above is used for outbound messages on behalf of the same Chat app project.
 
-Add NI Bot to the meals destination space in Google Chat. Obtain its space ID
-from the resource name `spaces/<SPACE_ID>` or its Chat URL. The active slash
-command IDs are `/help` = 1 and `/food` = 2.
+Add NI Bot to the meals destination space in Google Chat. Create a separate
+`aniversários` space and add NI Bot there too. Obtain each space ID from the
+resource name `spaces/<SPACE_ID>` or its Chat URL. The active slash command IDs
+are `/help` = 1, `/food` = 2 and `/birthdays` = 3.
 
 For existing installations, update **Google Chat API → Configuration → Commands**
 when deploying this change. Remove `/flutter` (old ID 2) if present, remove
@@ -147,6 +148,7 @@ starter prompts referencing removed commands. Keep `/help` at ID 1.
 Remove any old `/flutter` registration before deploying the Worker, since ID 2
 now dispatches `/food`. Coordinate the `/food` ID change with deployment to
 minimize the interval when the old registration cannot invoke the new handler.
+Add `/birthdays` with ID 3 in the same Google Chat API command configuration.
 The registry generator in [architecture.md](architecture.md#generate-a-google-chat-configuration-fragment)
 exports the complete current set of commands for later synchronization.
 
@@ -161,7 +163,7 @@ The following binding is already in `wrangler.jsonc` and will be created on
     {
       "binding": "GOOGLE_CHAT",
       "provider": "gcp",
-      "workload_identity_provider": "projects/528130578805/locations/global/workloadIdentityPools/nibot-workers/providers/cloudflare",
+      "workload_identity_provider": "projects/528130578805/locations/global/workloadIdentityPools/ni-bot-workers/providers/cloudflare",
       "service_account": "nibot-chat@nifeup-nibot.iam.gserviceaccount.com",
       "scopes": ["https://www.googleapis.com/auth/chat.bot"]
     }
@@ -169,17 +171,31 @@ The following binding is already in `wrangler.jsonc` and will be created on
 }
 ```
 
-Keep the existing production Worker name and route. The Worker no longer needs
-the `APPSTATE` KV binding. Google Chat deduplicates message creation by the
-stable per-date request ID sent with each scheduled post, so no notification
-state is stored in KV. Set `MEALS_SPACE_ID` to the meals space ID (omit the `spaces/` prefix). This
-Worker variable can be set as a Wrangler secret, which preserves it across
-later deployments.
+Keep the existing production Worker name and route. `wrangler.jsonc` declares
+the `NIBOT_BIRTHDAYS_STATE` KV binding without an ID, so Wrangler will provision the
+namespace on first deployment and write its ID back into the local config. The
+auto-generated namespace title includes the Worker name. After deployment,
+rename its dashboard title to `NIBOT_BIRTHDAYS_STATE` if you want that exact
+display name. The code uses the `NIBOT_BIRTHDAYS_STATE` binding. This KV
+stores the daily snapshot and per-person successful-delivery markers.
 
-The next deployment removes the `APPSTATE` binding from the Worker. Cloudflare
-keeps the existing KV namespace as a separate resource; after confirming the
-new Worker is healthy, you can delete that unused namespace in the Cloudflare
-dashboard if you want to clean it up. No namespace data is needed by this code.
+Configure these values in the Cloudflare dashboard under the Worker’s **Settings
+→ Variables and Secrets**:
+
+- `MEALS_SPACE_ID`: meals destination space ID (omit `spaces/`).
+- `BIRTHDAYS_SPACE_ID`: `aniversários` destination space ID (omit `spaces/`).
+- `BIRTHDAYS_HMAC_SECRET`: a high-entropy secret, also stored in the Apps Script
+  project’s Script Properties when the sender is added. Do not commit it.
+
+`keep_vars: true` is set in `wrangler.jsonc` so dashboard-configured plain-text
+variables such as `BIRTHDAYS_SPACE_ID` survive later Wrangler deployments.
+Wrangler secrets are preserved by deploys as well.
+
+The Apps Script snapshot endpoint is `POST /internal/birthdays/snapshot`. It
+accepts only signed payloads, and this Worker does not need Google Sheets API
+access. See [birthday integration](birthdays.md) for the contract and the
+separate Apps Script change that remains to be made after the Worker is
+verified.
 
 ```sh
 npm ci
@@ -187,15 +203,22 @@ npm run check
 npm run typecheck
 npm test
 npx wrangler secret put MEALS_SPACE_ID
+npx wrangler secret put BIRTHDAYS_HMAC_SECRET
 npx wrangler deploy --dry-run
 npm run deploy
 ```
 
 The `secret put` and final deployment commands modify the Cloudflare environment;
-run these only when ready to deploy the reviewed changes. The Worker binding
-replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is required. Do not set
-`MEALS_DEV_FORCE` in production. Verify the only cron expression in the Worker configuration is
-`30 9,10 * * *` in UTC. The previous Flutter cron is retired.
+run these only when ready to deploy the reviewed changes. The first deployment
+also creates the KV namespace automatically. Commit the generated namespace ID
+that Wrangler writes back to `wrangler.jsonc` so later deployments keep targeting
+the same KV. `BIRTHDAYS_SPACE_ID`
+can be a plain Worker variable; the HMAC signing secret must be a secret. The
+Worker binding replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is
+required. Do not set `MEALS_DEV_FORCE` or `BIRTHDAYS_DEV_FORCE` in production.
+The configured cron expressions are `30 9,10 * * *` for 10:30 Lisbon meals and
+`0 8-11 * * *` for 09:00 Lisbon birthdays with recovery at 10:00 and 11:00; job handlers select the correct
+occurrence through daylight-saving changes.
 
 ## 5. Verify delivery and clean up
 
@@ -204,6 +227,8 @@ replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is required. Do not set
 - Observe the next 10:30 Lisbon meal run in Cloudflare Worker logs. Ensure the
   message appears with NI Bot as its sender and the HTML-formatted card renders,
   matching the `/food` interaction card.
+- After the Apps Script sender is configured, verify `/birthdays` displays the
+  cached snapshot and that the 09:00 Lisbon cron creates one mention per person.
 - In failure logs, a federation error indicates the trust provider, the Worker
   identity or service account grant should be checked. A Chat API `403` can also
   mean the app lacks membership in the destination space. A failed delivery

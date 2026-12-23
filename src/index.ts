@@ -1,4 +1,5 @@
 import { handleChatRequest } from "./chat/http";
+import { handleBirthdaySnapshotRequest } from "./features/birthdays/ingress";
 import { dispatchScheduledJobs } from "./jobs/dispatch";
 import { scheduledJobs } from "./jobs/registry";
 
@@ -27,6 +28,12 @@ export default {
 		}
 		if (req.method === "POST" && url.pathname === "/chat/events") {
 			return handleChatRequest(req, env);
+		}
+		if (
+			req.method === "POST" &&
+			url.pathname === "/internal/birthdays/snapshot"
+		) {
+			return handleBirthdaySnapshotRequest(req, env);
 		}
 		if (req.method === "GET") return new Response(statusPage());
 		return new Response("Not found", { status: 404 });

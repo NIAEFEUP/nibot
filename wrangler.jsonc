@@ -12,6 +12,7 @@
 	},
 	"workers_dev": false,
 	"preview_urls": false,
+	"keep_vars": true,
 	"routes": [
 		{
 			"pattern": "nibot.niaefeup.pt",
@@ -31,13 +32,19 @@
 		{
 			"binding": "GOOGLE_CHAT",
 			"provider": "gcp",
-			"workload_identity_provider": "projects/528130578805/locations/global/workloadIdentityPools/nibot-workers/providers/cloudflare",
+			"workload_identity_provider": "projects/528130578805/locations/global/workloadIdentityPools/ni-bot-workers/providers/cloudflare",
 			"service_account": "nibot-chat@nifeup-nibot.iam.gserviceaccount.com",
 			"scopes": ["https://www.googleapis.com/auth/chat.bot"]
 		}
 	],
 	"triggers": {
-		// `30 9,10 * * *` → daily menu at 10:30 Europe/Lisbon (UTC + DST guard in code)
-		"crons": ["30 9,10 * * *"]
-	}
+		// Meals: 10:30 Europe/Lisbon. Birthdays: 09:00 Europe/Lisbon.
+		// Both pairs are guarded against DST in their job handlers.
+		"crons": ["30 9,10 * * *", "0 8-11 * * *"]
+	},
+	"kv_namespaces": [
+		{
+			"binding": "NIBOT_BIRTHDAYS_STATE"
+		}
+	]
 }

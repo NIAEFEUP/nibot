@@ -20,8 +20,13 @@ const mealsCron = "30 9,10 * * *";
 const scheduledTime = Date.parse(`${dateIso}T10:30:00Z`);
 
 function testEnv() {
+	const values = new Map();
 	return {
 		env: {
+			NIBOT_BIRTHDAYS_STATE: {
+				get: async (key) => values.get(key) ?? null,
+				put: async (key, value) => values.set(key, value),
+			},
 			GOOGLE_CHAT: {
 				fetch: async () => {
 					throw new Error("Unmocked federation request");
@@ -63,7 +68,7 @@ test("scheduled job registry matches Wrangler triggers", () => {
 	]);
 	assert.deepEqual(
 		scheduledJobs.map(({ name }) => name),
-		["Daily menus"],
+		["Daily menus", "Birthday announcements"],
 	);
 });
 
