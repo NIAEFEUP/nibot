@@ -15,6 +15,10 @@
 	"keep_vars": true,
 	"routes": [
 		{
+			"pattern": "nibot.nifeup.com",
+			"custom_domain": true
+		},
+		{
 			"pattern": "nibot.niaefeup.pt",
 			"custom_domain": true
 		}

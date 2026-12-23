@@ -9,8 +9,11 @@
  * https://developers.google.com/workspace/chat/verify-requests-from-chat
  */
 
-/** The endpoint URL configured in the Chat API (Connection settings). */
-const CHAT_ENDPOINT_URL = "https://nibot.niaefeup.pt/chat/events";
+/** Exact Chat endpoints allowed during the custom-domain migration. */
+const CHAT_ENDPOINT_URLS = new Set([
+	"https://nibot.nifeup.com/chat/events",
+	"https://nibot.niaefeup.pt/chat/events",
+]);
 
 /** The service account email shown in the Chat API Connection settings. */
 const CHAT_SERVICE_ACCOUNT_EMAIL =
@@ -55,7 +58,7 @@ export async function verifyChatRequest(req: Request): Promise<boolean> {
 
 	if (!info || typeof info !== "object")
 		return fail("invalid tokeninfo response");
-	if (info.aud !== CHAT_ENDPOINT_URL) {
+	if (!info.aud || !CHAT_ENDPOINT_URLS.has(info.aud) || info.aud !== req.url) {
 		return fail(`unexpected audience: ${info.aud}`);
 	}
 	if (info.email !== CHAT_SERVICE_ACCOUNT_EMAIL) {

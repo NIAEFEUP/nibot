@@ -128,7 +128,15 @@ federated identity access. Key creation can remain blocked.
 Under **APIs & Services → Google Chat API → Configuration**, confirm that NI Bot
 is active, supports groups/spaces as required, and is configured as a Google
 Workspace add-on with the existing HTTPS interaction endpoint
-`https://nibot.niaefeup.pt/chat/events`.
+`https://nibot.nifeup.com/chat/events`.
+
+During the custom-domain migration, both `nibot.nifeup.com` and
+`nibot.niaefeup.pt` are configured as Worker custom domains in `wrangler.jsonc`.
+Deploy with both routes, verify the new hostname is active, then update the
+Google Chat API common HTTP endpoint and the Apps Script birthday snapshot
+URL. The Worker verifies the exact token audience against the request URL and
+the two explicit allowed endpoints. After both integrations work on the new
+hostname, remove the legacy route and its allowed audience in a later deployment.
 
 The Google-managed add-on service account shown under Connection settings is
 used for inbound request verification. The `nibot-chat` service account created

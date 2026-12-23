@@ -228,17 +228,21 @@ test("HTTP endpoint verifies requests before dispatch and rejects invalid tokens
 	const { env } = testEnv();
 	const app = worker.default;
 	let expiresAt = Date.now() / 1000 + 300;
+	let audience = "https://nibot.nifeup.com/chat/events";
 	t.mock.method(globalThis, "fetch", async (url) => {
 		assert.match(url, /^https:\/\/oauth2\.googleapis\.com\/tokeninfo/);
 		return Response.json({
-			aud: "https://nibot.niaefeup.pt/chat/events",
+			aud: audience,
 			email: "service-528130578805@gcp-sa-gsuiteaddons.iam.gserviceaccount.com",
 			email_verified: true,
 			exp: expiresAt,
 		});
 	});
-	const request = (authenticated) =>
-		new Request("https://nibot.niaefeup.pt/chat/events", {
+	const request = (
+		authenticated,
+		endpoint = "https://nibot.nifeup.com/chat/events",
+	) =>
+		new Request(endpoint, {
 			method: "POST",
 			body: JSON.stringify(commandEvent(1)),
 			headers: authenticated ? { Authorization: "Bearer token" } : {},
@@ -250,6 +254,20 @@ test("HTTP endpoint verifies requests before dispatch and rejects invalid tokens
 		readMessage(await response.json()).fallbackText,
 		/NIFEUP Helper/,
 	);
+	const legacyEndpoint = "https://nibot.niaefeup.pt/chat/events";
+	assert.equal(
+		(await app.fetch(request(true, legacyEndpoint), env)).status,
+		401,
+	);
+	audience = legacyEndpoint;
+	assert.equal(
+		(await app.fetch(request(true, legacyEndpoint), env)).status,
+		200,
+	);
+	assert.equal((await app.fetch(request(true), env)).status, 401);
+	audience = "https://example.com/chat/events";
+	assert.equal((await app.fetch(request(true, audience), env)).status, 401);
+	audience = "https://nibot.nifeup.com/chat/events";
 	expiresAt = "invalid";
 	assert.equal((await app.fetch(request(true), env)).status, 401);
 });
@@ -257,11 +275,14 @@ test("HTTP endpoint verifies requests before dispatch and rejects invalid tokens
 test("status page advertises the local scheduled test endpoint", async () => {
 	const { env } = testEnv();
 	const response = await worker.default.fetch(
-		new Request("https://nibot.niaefeup.pt/"),
+		new Request("https://nibot.nifeup.com/"),
 		env,
 	);
 	const status = await response.text();
 	assert.match(status, /http:\/\/localhost:8787\/__scheduled\?cron=30\+9%2C10/);
-	assert.doesNotMatch(status, /https:\/\/nibot\.niaefeup\.pt\/__scheduled/);
+	assert.doesNotMatch(
+		status,
+		/https:\/\/nibot\.(?:niaefeup\.pt|nifeup\.com)\/__scheduled/,
+	);
 	assert.doesNotMatch(status, /flutter|0\+\*%2F6/i);
 });

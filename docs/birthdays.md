@@ -29,7 +29,7 @@ validation errors fall back to the display name.
 
 ## Snapshot request
 
-Send `POST https://nibot.niaefeup.pt/internal/birthdays/snapshot` with
+Send `POST https://nibot.nifeup.com/internal/birthdays/snapshot` with
 `Content-Type: application/json` and these headers:
 
 ```text

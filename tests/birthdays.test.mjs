@@ -42,7 +42,7 @@ function signedRequest(
 	const signature = createHmac("sha256", secret)
 		.update(`${timestamp}.${body}`)
 		.digest("hex");
-	return new Request("https://nibot.niaefeup.pt/internal/birthdays/snapshot", {
+	return new Request("https://nibot.nifeup.com/internal/birthdays/snapshot", {
 		method: "POST",
 		headers: {
 			"Content-Type": "application/json",
