@@ -12,8 +12,7 @@
 		"typecheck": "tsc --noEmit",
 		"test": "npm run build:local && node --test --test-isolation=none tests/*.test.mjs",
 		"build:local": "node -e \"require('node:fs').rmSync('.test-build', { recursive: true, force: true })\" && tsc --noEmit false --module commonjs --esModuleInterop --rootDir . --outDir .test-build",
-		"commands:config": "npm run --silent build:local && node scripts/commands-config.mjs",
-		"commands:validate": "npm run --silent commands:config > /dev/null"
+		"commands:config": "npm run --silent build:local && node scripts/commands-config.mjs"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.3.7",

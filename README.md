@@ -30,10 +30,9 @@ Each command lives in its feature directory under `src/features/` and owns its
 ID, description and execution logic. Google Chat requires
 matching command IDs in its app configuration.
 
-Run `npm run commands:validate` to validate the Google Chat command registrations
-in the registry. Production deployment syncs the generated configuration to the
-Google Chat app after deploying the Worker. See the
-[architecture guide](docs/architecture.md) for the workflow to add a command.
+Run `npm run --silent commands:config` to generate the Google Chat command
+configuration from the registry. See the [architecture guide](docs/architecture.md)
+for the workflow to add and register a command.
 
 ## Scheduled jobs
 
