@@ -10,9 +10,7 @@
  */
 
 /** Exact Chat endpoint configured in Google Chat. */
-const CHAT_ENDPOINT_URLS = new Set([
-	"https://nibot.nifeup.com/chat/events",
-]);
+const CHAT_ENDPOINT_URLS = new Set(["https://nibot.nifeup.com/chat/events"]);
 
 /** The service account email shown in the Chat API Connection settings. */
 const CHAT_SERVICE_ACCOUNT_EMAIL =
