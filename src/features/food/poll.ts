@@ -41,13 +41,16 @@ function summaryText(state: State): ChatTextMessage {
 	};
 }
 
-export class LunchPoll {
+export class LunchPoll implements Rpc.DurableObjectBranded {
+	declare [Rpc.__DURABLE_OBJECT_BRAND]: never;
+	private readonly ctx: DurableObjectState;
+	private readonly env: Env;
 	private state: State | null = null;
 	private tail: Promise<unknown> = Promise.resolve();
-	constructor(
-		private readonly ctx: DurableObjectState,
-		private readonly env: Env,
-	) {}
+	constructor(ctx: DurableObjectState, env: Env) {
+		this.ctx = ctx;
+		this.env = env;
+	}
 	async fetch(request: Request): Promise<Response> {
 		const previous = this.tail;
 		let release!: () => void;
@@ -156,22 +159,22 @@ export class LunchPoll {
 }
 
 export async function initializeLunchPoll(
-	env: Env,
+	polls: LunchPollNamespace | undefined,
 	date: string,
 	space: string,
 	original?: string,
 	thread?: string,
 ) {
-	if (!original || !thread || !env.LUNCH_POLLS) return;
-	const id = env.LUNCH_POLLS.idFromName(safePollId(date, space));
-	await env.LUNCH_POLLS.get(id).fetch("https://lunch-poll/init", {
+	if (!original || !thread || !polls) return;
+	const id = polls.idFromName(safePollId(date, space));
+	await polls.get(id).fetch("https://lunch-poll/init", {
 		method: "POST",
 		body: JSON.stringify({ date, space, original, thread }),
 	});
 }
 
 export async function castLunchVote(
-	env: Env,
+	polls: LunchPollNamespace | undefined,
 	input: {
 		date: string;
 		space: string;
@@ -180,11 +183,11 @@ export async function castLunchVote(
 		location: string;
 	},
 ) {
-	if (!env.LUNCH_POLLS) return false;
-	const id = env.LUNCH_POLLS.idFromName(safePollId(input.date, input.space));
-	const response = await env.LUNCH_POLLS.get(id).fetch(
-		"https://lunch-poll/vote",
-		{ method: "POST", body: JSON.stringify(input) },
-	);
+	if (!polls) return false;
+	const id = polls.idFromName(safePollId(input.date, input.space));
+	const response = await polls.get(id).fetch("https://lunch-poll/vote", {
+		method: "POST",
+		body: JSON.stringify(input),
+	});
 	return response.ok;
 }

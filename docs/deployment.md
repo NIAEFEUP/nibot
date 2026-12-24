@@ -1,281 +1,153 @@
-# Deploy NI Bot with keyless Google Chat authentication
+# Deployment and configuration
 
-The production Worker runs in Cloudflare and posts scheduled messages through
-the Google Chat API as NI Bot. Cloudflare's federated credential binding uses
-Workload Identity Federation and impersonates a dedicated service account in the
-Chat app's Google Cloud project. Service account keys stay disabled.
+This document describes the production configuration in Cloudflare, Google
+Cloud and Google Chat, alongside the local configuration in this repository.
+Secret values are never stored here.
 
-The `federated_credentials` binding is a Cloudflare Workers beta feature.
-This repository uses Wrangler 4.177.0 or later within major version 4, with the
-resolved version pinned in `package-lock.json`. The binding and Google Cloud
-provider configuration are described in [Cloudflare's Google Cloud integration
-guide](https://developers.cloudflare.com/workers/configuration/federated-credentials/google-cloud/).
+## Runtime
 
-## 1. Gather the values
-
-The repository's `wrangler.jsonc` already specifies these non-secret values.
-
-| Item | Value |
+| Setting | Configured value or purpose |
 | --- | --- |
-| Google Cloud project ID | `nifeup-nibot` |
-| Google Cloud project number | `528130578805` |
-| Service account ID | `nibot-chat` |
-| Service account email | `nibot-chat@nifeup-nibot.iam.gserviceaccount.com` |
-| Workload identity pool | `ni-bot-workers` |
-| OIDC provider ID | `cloudflare` |
-| Cloudflare Worker name | `nibot` |
-| Federated binding | `GOOGLE_CHAT` |
-| OAuth scope | `https://www.googleapis.com/auth/chat.bot` |
+| Worker | `nibot`, entry point `src/index.ts` |
+| Compatibility date | `2025-11-25` |
+| Domains | `nibot.nifeup.com`, `nibot.niaefeup.pt` (custom domains) |
+| Worker subdomain and preview URLs | Disabled |
+| Observability | Enabled; logs enabled and persisted, 100% head sampling; traces disabled |
+| Usage model | Standard |
+| Birthday announcements | `BIRTHDAYS_FEATURE=0` |
+| Cron triggers | `30 9,10 * * *`, `0 8-11 * * *` (UTC) |
+| KV | `BIRTHDAYS_STATE` in source config |
+| Durable Object | Exported SQLite class `LunchPoll`, migration tag `v1-lunch-polls` |
 
-In the Cloudflare dashboard, find the 32-character account ID of the account
-that owns `nibot`. Obtain the immutable Worker ID from the
-[Cloudflare Worker identity lookup instructions](https://developers.cloudflare.com/workers/configuration/federated-credentials/oidc-identity/#find-your-account-id-and-worker-id).
-The Worker ID is different from the Worker name and version ID.
+The deployed Worker binds `NIBOT_BIRTHDAYS_STATE` to KV namespace
+`0d3ef53f1a844431b5b4b9054c10d5ba`, and `LUNCH_POLLS` to Durable Object
+namespace `abb4038e9d3e4d62808e07de66dbe44f`. `cloudflare.config.ts` pins the
+existing KV ID under the shorter `BIRTHDAYS_STATE` binding, preserving the
+namespace and data. The live Worker keeps its previous binding names until the
+next deployment. The Durable Object migration tag is `v1-lunch-polls`.
 
-For example, with a Cloudflare API token permitted to read Workers scripts and
-`jq` installed, use the following read-only Bash commands. Enter the token at
-the prompt; it is only needed for the lookup and is never a Worker secret.
+HTTP entry points are `POST /chat/events` for Google Chat, `POST
+/internal/birthdays/snapshot` for signed birthday snapshots, and `GET /` for a
+plain-text status page with local cron trigger hints. Other paths return 404.
+Chat event tokens must have the exact request URL as audience; both configured
+domains are explicitly accepted.
 
-```bash
-read -rp 'Cloudflare account ID: ' CF_ACCOUNT_ID
-read -rsp 'Cloudflare API token (Workers read): ' CF_LOOKUP_TOKEN
-printf '\n'
-CF_WORKER_ID=$(curl --fail-with-body --silent --show-error \
-  "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/workers/nibot" \
-  --header "Authorization: Bearer $CF_LOOKUP_TOKEN" | jq -er '.result.id')
-unset CF_LOOKUP_TOKEN
-printf 'Worker ID: %s\n' "$CF_WORKER_ID"
-```
+The meals job posts at 10:30 Europe/Lisbon. The birthday job first runs at
+09:00 Lisbon and has 10:00 and 11:00 recovery runs. Handlers account for
+daylight-saving time using the scheduled event timestamp. Check each cron
+against its feature's Lisbon time gate before changing it.
 
-Keep `CF_ACCOUNT_ID` and `CF_WORKER_ID` set in the terminal for the next steps.
-If you already know the IDs, set them directly in Bash instead.
+## Google Chat and Google Cloud
 
-## 2. Configure Google Cloud
+The active app in project `nifeup-nibot` (`528130578805`) has endpoint
+`https://nibot.nifeup.com/chat/events`, multiuser spaces enabled, and these
+slash command registrations:
 
-Sign in to `gcloud` as a user authorized to enable APIs, create a service
-account and configure Workload Identity Federation in the project.
-Run the following commands, each with the specified project so they cannot affect
-another project due to your default gcloud configuration.
+| Command | ID |
+| --- | ---: |
+| `/help` | 1 |
+| `/food` | 2 |
+| `/birthdays` | 3 |
 
-```bash
-gcloud auth login
-GCP_PROJECT_ID=nifeup-nibot
-GCP_PROJECT_NUMBER=$(gcloud projects describe "$GCP_PROJECT_ID" --format='value(projectNumber)')
-printf 'Project number: %s\n' "$GCP_PROJECT_NUMBER"
-```
+The `chat.googleapis.com`, `gsuiteaddons.googleapis.com`, `iam.googleapis.com`,
+`iamcredentials.googleapis.com` and `sts.googleapis.com` APIs are enabled in
+the project. Service account
+`nibot-chat@nifeup-nibot.iam.gserviceaccount.com` is active. The Chat app must
+be a member of both destination spaces.
 
-The printed project number must be `528130578805`, which matches the Chat app
-connection service account and the committed federated binding. Correct the
-provider path in `wrangler.jsonc` if the project number differs.
+`cloudflare.config.ts` binds `GOOGLE_CHAT` to that service account through Google
+Workload Identity Federation, with scope
+`https://www.googleapis.com/auth/chat.bot`. The active provider is
+`projects/528130578805/locations/global/workloadIdentityPools/ni-bot-workers/providers/cloudflare`.
+Its issuer is Cloudflare account
+`52d22ed664e31a094229250acd87ccfb`; it maps `google.subject` from `assertion.sub`
+and admits the deployed Worker subject `worker:nibot`. The service account
+policy grants `roles/iam.workloadIdentityUser` to that Worker identity and to
+the repository principal set for `NIAEFEUP/nibot`. The repository grant permits
+GitHub-originated federation if used by the deployment pipeline; the checked-in
+workflow currently runs CI only. No service-account key is needed.
 
-### Enable APIs and create the service account
+Inbound Chat requests are verified against Google-signed identity tokens and
+the explicit endpoint audiences in `src/chat/verify.ts`. Birthday snapshots
+use a separate HMAC shared secret; see the [snapshot contract](birthdays.md).
 
-```bash
-gcloud services enable chat.googleapis.com iam.googleapis.com \
-  sts.googleapis.com iamcredentials.googleapis.com \
-  --project="$GCP_PROJECT_ID"
+## Worker variables and bindings
 
-gcloud iam service-accounts create nibot-chat \
-  --display-name='NI Bot Chat delivery' --project="$GCP_PROJECT_ID"
-```
+| Name | Type | Use |
+| --- | --- | --- |
+| `GOOGLE_CHAT` | Federated credential binding | Short-lived Google Chat API credentials; declared in `cloudflare.config.ts` |
+| `BIRTHDAYS_STATE` | KV binding | Snapshot cache and per-person successful delivery markers; renamed from `NIBOT_BIRTHDAYS_STATE` |
+| `LunchPoll` | Durable Object export | Serialize lunch poll votes and card updates through `ctx.exports` |
+| `MEALS_SPACE_ID` | Secret text | Destination space ID for menus, without `spaces/` |
+| `BIRTHDAYS_SPACE_ID` | Secret text | Destination space ID for birthdays, without `spaces/` |
+| `BIRTHDAYS_FEATURE` | Plain-text variable | Currently `0`; scheduled birthday posts are disabled |
+| `BIRTHDAYS_HMAC_SECRET` | Secret | HMAC key shared with the Apps Script sender |
+| `MEALS_DEV_FORCE` | Local-only variable | `1` bypasses menu job's Lisbon-time gate |
+| `BIRTHDAYS_DEV_FORCE` | Local-only variable | `1` bypasses birthday job's time gate |
 
-If the service account already exists, use it. It needs no project-wide IAM
-roles for Chat messages. NI Bot must be a member of the destination Chat space.
-Do not create a service account key or enable domain-wide delegation. The Chat
-API `chat.bot` scope supports app authentication and does not require separate
-Workspace administrator consent. See [Google's app authentication
-guide](https://developers.google.com/workspace/chat/authenticate-authorize-chat-app).
+The deployed space IDs are configured as secrets and are not documented here.
+The birthday feature flag is explicit in the source config so deploys retain
+its current disabled value. The birthday snapshot endpoint and `/birthdays` command remain
+available while scheduled birthday posting is disabled. Never set either
+`*_DEV_FORCE` variable in production. Cloudflare's preview base configuration
+also declares a `MEALS_WEBHOOK` secret; it is not a binding in the production
+Worker version.
 
-### Create the identity pool and OIDC provider
+## Deploy and CLI status
 
-```bash
-gcloud iam workload-identity-pools create ni-bot-workers \
-  --project="$GCP_PROJECT_ID" --location=global \
-  --display-name='NI Bot Cloudflare Workers'
+Cloudflare `cf` is the project CLI for local development, type generation,
+builds, deployment and remote inspection. `BIRTHDAYS_FEATURE=0` is declared
+explicitly in the config. Secret values remain managed separately and are not
+in source control.
 
-gcloud iam workload-identity-pools providers create-oidc cloudflare \
-  --project="$GCP_PROJECT_ID" --location=global \
-  --workload-identity-pool=ni-bot-workers \
-  --display-name='NI Bot Cloudflare federated credentials' \
-  --issuer-uri="https://oidc.cloudflare.com/accounts/$CF_ACCOUNT_ID/federated" \
-  --attribute-mapping='google.subject=assertion.sub' \
-  --attribute-condition="assertion.sub == 'worker:$CF_WORKER_ID' && assertion.execution == 'deployed'"
-```
-
-The provider uses Google's default audience for the provider resource path.
-Keep the `/federated` issuer suffix and exact deployed-Worker condition. This
-restricts trust to the configured Worker, including when a new version of that
-Worker is deployed. The production provider rejects previews.
-
-### Grant the Worker access to the service account
-
-```bash
-gcloud iam service-accounts add-iam-policy-binding \
-  "nibot-chat@$GCP_PROJECT_ID.iam.gserviceaccount.com" \
-  --project="$GCP_PROJECT_ID" \
-  --role=roles/iam.workloadIdentityUser \
-  --member="principal://iam.googleapis.com/projects/$GCP_PROJECT_NUMBER/locations/global/workloadIdentityPools/ni-bot-workers/subject/worker:$CF_WORKER_ID"
-```
-
-The binding is on the dedicated service account. Cloudflare exchanges its
-Worker identity for a short-lived access token for this account, with the
-configured `chat.bot` scope. If an organization policy blocks identity pools or
-these IAM grants, ask the project or organization administrator for the specific
-federated identity access. Key creation can remain blocked.
-
-## 3. Verify Google Chat app configuration
-
-Under **APIs & Services → Google Chat API → Configuration**, confirm that NI Bot
-is active, supports groups/spaces as required, and is configured as a Google
-Workspace add-on with the existing HTTPS interaction endpoint
-`https://nibot.nifeup.com/chat/events`.
-
-During the custom-domain migration, both `nibot.nifeup.com` and
-`nibot.niaefeup.pt` are configured as Worker custom domains in `wrangler.jsonc`.
-Deploy with both routes, verify the new hostname is active, then update the
-Google Chat API common HTTP endpoint and the Apps Script birthday snapshot
-URL. The Worker verifies the exact token audience against the request URL and
-the two explicit allowed endpoints. After both integrations work on the new
-hostname, remove the legacy route and its allowed audience in a later deployment.
-
-The Google-managed add-on service account shown under Connection settings is
-used for inbound request verification. The `nibot-chat` service account created
-above is used for outbound messages on behalf of the same Chat app project.
-
-Add NI Bot to the meals destination space in Google Chat. Create a separate
-`aniversários` space and add NI Bot there too. Obtain each space ID from the
-resource name `spaces/<SPACE_ID>` or its Chat URL. The active slash command IDs
-are `/help` = 1, `/food` = 2 and `/birthdays` = 3.
-
-For existing installations, update **Google Chat API → Configuration → Commands**
-when deploying this change. Remove `/flutter` (old ID 2) if present, remove
-`/schedule` (old ID 3), and change `/food` from ID 4 to ID 2. If the console does
-not allow editing an ID, delete and re-add the command. Remove or update any
-starter prompts referencing removed commands. Keep `/help` at ID 1.
-
-Remove any old `/flutter` registration before deploying the Worker, since ID 2
-now dispatches `/food`. Coordinate the `/food` ID change with deployment to
-minimize the interval when the old registration cannot invoke the new handler.
-Add `/birthdays` with ID 3 in the same Google Chat API command configuration.
-The registry generator in [architecture.md](architecture.md#generate-a-google-chat-configuration-fragment)
-exports the complete current set of commands for later synchronization.
-
-## 4. Configure and deploy Cloudflare
-
-The `LUNCH_POLLS` Durable Object binding and the `v1-lunch-polls` SQLite class
-migration are declared in `wrangler.jsonc`. The first deployment with this
-configuration creates the Durable Object class; no KV namespace or secret is
-needed. Keep the migration tag in later releases and use a new tag for future
-class migrations. The existing `GOOGLE_CHAT` keyless binding handles both menu
-message edits and the summary reply. Do not deploy this change until the Chat
-app configuration subscribes to card click (`CARD_CLICKED`) events and delivers
-them to the existing `/chat/events` endpoint.
-
-After deploying, run the scheduled job in the meals space and verify that the
-card shows the three lunch poll buttons, a click changes its count, and one
-thread reply lists the voters. `/food` should still show menus without buttons.
-No slash command registration changes are required.
-
-The following binding is already in `wrangler.jsonc` and will be created on
-`nibot` by Wrangler during deployment.
-
-```json
-{
-  "federated_credentials": [
-    {
-      "binding": "GOOGLE_CHAT",
-      "provider": "gcp",
-      "workload_identity_provider": "projects/528130578805/locations/global/workloadIdentityPools/ni-bot-workers/providers/cloudflare",
-      "service_account": "nibot-chat@nifeup-nibot.iam.gserviceaccount.com",
-      "scopes": ["https://www.googleapis.com/auth/chat.bot"]
-    }
-  ]
-}
-```
-
-Keep the existing production Worker name and route. `wrangler.jsonc` declares
-the `NIBOT_BIRTHDAYS_STATE` KV binding without an ID, so Wrangler will provision the
-namespace on first deployment and write its ID back into the local config. The
-auto-generated namespace title includes the Worker name. After deployment,
-rename its dashboard title to `NIBOT_BIRTHDAYS_STATE` if you want that exact
-display name. The code uses the `NIBOT_BIRTHDAYS_STATE` binding. This KV
-stores the daily snapshot and per-person successful-delivery markers.
-
-Configure these values in the Cloudflare dashboard under the Worker’s **Settings
-→ Variables and Secrets**:
-
-- `MEALS_SPACE_ID`: meals destination space ID (omit `spaces/`).
-- `BIRTHDAYS_SPACE_ID`: `aniversários` destination space ID (omit `spaces/`).
-- `BIRTHDAYS_FEATURE`: plain-text variable (`1` enables scheduled birthday
-  announcements, `0` or unset disables them). The command and snapshot endpoint
-  remain available in either case.
-- `BIRTHDAYS_HMAC_SECRET`: a high-entropy secret, also stored in the Apps Script
-  project’s Script Properties when the sender is added. Do not commit it.
-
-`keep_vars: true` is set in `wrangler.jsonc` so dashboard-configured plain-text
-variables such as `BIRTHDAYS_SPACE_ID` survive later Wrangler deployments.
-Wrangler secrets are preserved by deploys as well.
-
-The Apps Script snapshot endpoint is `POST /internal/birthdays/snapshot`. It
-accepts only signed payloads, and this Worker does not need Google Sheets API
-access. See [birthday integration](birthdays.md) for the contract and the
-separate Apps Script change that remains to be made after the Worker is
-verified.
+Before production deployment, run:
 
 ```sh
 npm ci
 npm run check
 npm run typecheck
 npm test
-npx wrangler secret put MEALS_SPACE_ID
-npx wrangler secret put BIRTHDAYS_HMAC_SECRET
-npx wrangler deploy --dry-run
 npm run deploy
 ```
 
-The `secret put` and final deployment commands modify the Cloudflare environment;
-run these only when ready to deploy the reviewed changes. The first deployment
-also creates the KV namespace automatically. Commit the generated namespace ID
-that Wrangler writes back to `wrangler.jsonc` so later deployments keep targeting
-the same KV. `BIRTHDAYS_SPACE_ID`
-can be a plain Worker variable; the HMAC signing secret must be a secret. The
-Worker binding replaces `CHAT_SERVICE_ACCOUNT_JSON`, so no key secret is
-required. Do not set `MEALS_DEV_FORCE` or `BIRTHDAYS_DEV_FORCE` in production.
-The configured cron expressions are `30 9,10 * * *` for 10:30 Lisbon meals and
-`0 8-11 * * *` for 09:00 Lisbon birthdays with recovery at 10:00 and 11:00; job handlers select the correct
-occurrence through daylight-saving changes.
+`npm run deploy` publishes the Cloudflare Worker with `cf`. Keep the deployed KV
+namespace ID in `cloudflare.config.ts` and preserve the Durable Object migration
+tag in later releases; add a new tag for future class migrations. A production
+deploy will rename the KV binding and switch poll access to `ctx.exports` while
+continuing to use the existing KV and Durable Object namespaces.
 
-## 5. Verify delivery and clean up
+Configure secret values in Cloudflare Worker settings or with the authenticated
+Cloudflare CLI. `cf deploy` does not put plaintext secret values in the config.
 
-- Invoke `/help` and `/food` in Google Chat. Verify that the Bot
-  responds within the interaction deadline, using its current endpoint.
-- Observe the next 10:30 Lisbon meal run in Cloudflare Worker logs. Ensure the
-  message appears with NI Bot as its sender and the HTML-formatted card renders,
-  matching the `/food` interaction card.
-- After the Apps Script sender is configured, verify `/birthdays` displays the
-  cached snapshot and that the 09:00 Lisbon cron creates one mention per person.
-- In failure logs, a federation error indicates the trust provider, the Worker
-  identity or service account grant should be checked. A Chat API `403` can also
-  mean the app lacks membership in the destination space. A failed delivery
-  can be retried with the same date-based request ID; Google Chat returns the
-  already-created message if the first request succeeded but its response was
-  lost.
-- After confirming the new scheduled delivery, delete the unused legacy incoming
-  webhooks from Chat and remove obsolete Worker secrets if present:
-  `UNI_SPACE_ID`, `UNI_WEBHOOK`, `MEALS_WEBHOOK`, and
-  `CHAT_SERVICE_ACCOUNT_JSON`. Use
-  `npx wrangler secret delete <NAME>` for each existing obsolete secret.
+The active space IDs are secret text; keep their values in protected Cloudflare
+configuration, not commits. `BIRTHDAYS_FEATURE` is a plain-text variable set to
+`0`. Worker deployment does not configure the Chat app or the external Apps
+Script sender.
 
-## Local and staged testing
+## Useful read-only inspection
 
-The binding has no local OIDC signer. `npm test` injects a fake binding and
-checks request construction, stable request IDs, HTTP failures and federation
-exceptions. `npm run dev` can exercise the local Worker
-but cannot send real federated messages.
+Use explicit project arguments: the local `gcloud` default may refer to a
+different project.
 
-For live testing before deploying to production, use a separate deployed
-staging Worker or Cloudflare Preview with a separate IAM trust provider and
-service account in the same Chat app project, plus dedicated test spaces. The
-immutable staging Worker ID or exact preview identity must match its own trust
-condition; production trust deliberately rejects staging and preview identities.
-See [Cloudflare's preview and local testing guide](https://developers.cloudflare.com/workers/configuration/federated-credentials/oidc-identity/#previews).
+```sh
+gcloud projects describe nifeup-nibot --format='yaml(projectId,projectNumber,lifecycleState)'
+gcloud beta workspace-add-ons chat-app-config describe --project=nifeup-nibot
+gcloud iam workload-identity-pools providers describe cloudflare \
+  --workload-identity-pool=ni-bot-workers --location=global \
+  --project=nifeup-nibot
+gcloud iam service-accounts get-iam-policy \
+  nibot-chat@nifeup-nibot.iam.gserviceaccount.com --project=nifeup-nibot
+```
+
+Cloudflare inspection uses `cf`:
+
+```sh
+cf workers get nibot
+cf workers versions get latest --worker nibot
+cf workers deployments list --worker nibot
+```
+
+The version response reports binding names and types without revealing secret
+values. `cf workers get` shows the Worker domains, Durable Object references,
+observability and preview settings. Deployment history records version IDs,
+source and rollout percentage.

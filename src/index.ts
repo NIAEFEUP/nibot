@@ -15,13 +15,13 @@ function statusPage(): string {
 	return [
 		"nibot is running.",
 		"",
-		'To test the scheduled handlers locally, use "wrangler dev --test-scheduled" and then:',
+		'To test the scheduled handlers locally, use "cf dev -- --test-scheduled" and then:',
 		...commands,
 	].join("\n");
 }
 
 export default {
-	async fetch(req, env) {
+	async fetch(req, env, ctx) {
 		let url: URL;
 		try {
 			url = new URL(req.url);
@@ -29,7 +29,7 @@ export default {
 			return new Response("Bad request", { status: 400 });
 		}
 		if (req.method === "POST" && url.pathname === "/chat/events") {
-			return handleChatRequest(req, env);
+			return handleChatRequest(req, env, ctx);
 		}
 		if (
 			req.method === "POST" &&
@@ -40,7 +40,10 @@ export default {
 		if (req.method === "GET") return new Response(statusPage());
 		return new Response("Not found", { status: 404 });
 	},
-	async scheduled(event, env) {
-		await dispatchScheduledJobs(event, env);
+	async scheduled(event, env, ctx) {
+		const lunchPolls = ctx?.exports
+			? (ctx.exports as unknown as { LunchPoll: LunchPollNamespace }).LunchPoll
+			: undefined;
+		await dispatchScheduledJobs(event, env, scheduledJobs, lunchPolls);
 	},
 } satisfies ExportedHandler<Env>;

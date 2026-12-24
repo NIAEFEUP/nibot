@@ -6,6 +6,7 @@ export async function dispatchScheduledJobs(
 	event: { cron: string; scheduledTime: number },
 	env: Env,
 	jobs: readonly ScheduledJob[] = scheduledJobs,
+	lunchPolls?: LunchPollNamespace,
 ): Promise<void> {
 	const scheduledTime = new Date(event.scheduledTime);
 	console.log(
@@ -19,7 +20,7 @@ export async function dispatchScheduledJobs(
 	const results = await Promise.allSettled(
 		matching.map(async (job) => {
 			try {
-				await job.execute({ env, scheduledTime });
+				await job.execute({ env, scheduledTime, lunchPolls });
 			} catch (error) {
 				console.error(`Scheduled job ${job.name} failed:`, error);
 				throw error;

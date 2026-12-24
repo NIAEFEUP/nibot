@@ -18,7 +18,7 @@ function testEnv() {
 	return {
 		values,
 		env: {
-			NIBOT_BIRTHDAYS_STATE: {
+			BIRTHDAYS_STATE: {
 				get: async (key) => values.get(key) ?? null,
 				put: async (key, value) => values.set(key, value),
 			},
@@ -63,7 +63,7 @@ const snapshot = {
 
 test("birthday announcement switch disables scheduled work even with the local force flag", async (t) => {
 	const { env } = testEnv();
-	t.mock.method(env.NIBOT_BIRTHDAYS_STATE, "get", async () => {
+	t.mock.method(env.BIRTHDAYS_STATE, "get", async () => {
 		assert.fail("Disabled announcements must not read KV");
 	});
 	t.mock.method(env.GOOGLE_CHAT, "fetch", async () => {

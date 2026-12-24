@@ -23,7 +23,7 @@ function testEnv() {
 	const values = new Map();
 	return {
 		env: {
-			NIBOT_BIRTHDAYS_STATE: {
+			BIRTHDAYS_STATE: {
 				get: async (key) => values.get(key) ?? null,
 				put: async (key, value) => values.set(key, value),
 			},
@@ -56,14 +56,15 @@ function mockChat(t, env, deliveryStatus = 200) {
 	return posts;
 }
 
-test("scheduled job registry matches Wrangler triggers", () => {
+test("scheduled job registry matches Cloudflare config triggers", () => {
 	const config = readFileSync(
-		new URL("../wrangler.jsonc", import.meta.url),
+		new URL("../cloudflare.config.ts", import.meta.url),
 		"utf8",
 	);
-	const match = config.match(/"crons"\s*:\s*(\[[^\]]*\])/);
-	assert.ok(match);
-	assert.deepEqual(JSON.parse(match[1]), [
+	const configuredCrons = [...config.matchAll(/schedule:\s*"([^"]+)"/g)].map(
+		(match) => match[1],
+	);
+	assert.deepEqual(configuredCrons, [
 		...new Set(scheduledJobs.map(({ cron }) => cron)),
 	]);
 	assert.deepEqual(
