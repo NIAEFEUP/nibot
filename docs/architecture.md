@@ -145,11 +145,11 @@ error card.
 2. Import it into `src/commands/registry.ts` and add it to the `commands` array.
    The registry drives `/help`, the dispatch lookup and the configuration
    generator.
-3. Keep the command ID, name and description in the registry. CI validates the
-   registrations, and the production deployment workflow syncs them to the
-   Google Chat app after deploying the Worker. Preserve existing IDs. Google's
-   [command registration guide](https://developers.google.com/workspace/chat/commands)
-   explains the registration model.
+3. Register the command ID, name and description in **Google Chat API →
+   Configuration → Commands** as a slash command. Deploy the implementation and
+   update the app configuration together so the IDs match. Preserve the existing
+   IDs. Google's [command registration guide](https://developers.google.com/workspace/chat/commands)
+   explains the console workflow.
 4. Run `npm run check`, `npm run typecheck` and `npm test`.
 
 ### Generate a Google Chat configuration fragment
@@ -172,11 +172,9 @@ gcloud beta workspace-add-ons chat-app-config update \
   --project=nifeup-nibot --config-file=/tmp/nibot-commands.json
 ```
 
-The production workflow runs this generator and update after a successful
-deployment to `main`. For local/manual use, the CLI workflow requires
-`gsuiteaddons.googleapis.com`, a supported version of gcloud, and an
-authenticated identity with app configuration permissions. It updates the live
-app immediately. See Google's
+The optional CLI workflow requires `gsuiteaddons.googleapis.com`, a supported
+version of gcloud, and an authenticated human with app configuration permissions.
+It updates the live app immediately. See Google's
 [configuration guide](https://developers.google.com/workspace/chat/configure-chat-api).
 
 ## Scheduled jobs
