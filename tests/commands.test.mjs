@@ -207,7 +207,7 @@ test("food command uses the shared card renderer and responds synchronously", as
 	const food = readMessage(await handleChatEvent(commandEvent(2), env));
 	assert.deepEqual(food.privateMessageViewer, { name: "users/123" });
 	assert.match(cardHtml(food), /Please check back later/);
-	assert.match(cardHtml(food), /<b>Menus not yet published<\/b>/);
+	assert.match(cardHtml(food), /<b>ℹ️ Menus not yet published<\/b>/);
 });
 
 test("birthdays command reads today's cached snapshot", async () => {
