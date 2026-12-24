@@ -9,7 +9,7 @@ import { fetchTodayMenus } from "./service";
 export const dailyMealsJob: ScheduledJob = {
 	name: "Daily menus",
 	cron: "30 9,10 * * *",
-	async execute({ env, scheduledTime }) {
+	async execute({ env, scheduledTime, lunchPolls }) {
 		const now = lisbonNow(scheduledTime);
 		if ((now.hour !== 10 || now.minute !== 30) && env.MEALS_DEV_FORCE !== "1") {
 			console.log(
@@ -30,7 +30,7 @@ export const dailyMealsJob: ScheduledJob = {
 			async onDelivered(message) {
 				if (message?.name)
 					await initializeLunchPoll(
-						env,
+						lunchPolls,
 						now.iso,
 						space,
 						message.name,

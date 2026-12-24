@@ -131,15 +131,14 @@ test("stale poll date is rejected and failed deliveries are retried on the next 
 
 test("button events require today's date, the source space and an authenticated Chat user", async () => {
 	const ids = [];
-	const env = {
-		LUNCH_POLLS: {
-			idFromName: (id) => {
-				ids.push(id);
-				return id;
-			},
-			get: () => ({ fetch: async () => new Response("ok") }),
+	const polls = {
+		idFromName: (id) => {
+			ids.push(id);
+			return id;
 		},
+		get: () => ({ fetch: async () => new Response("ok") }),
 	};
+	const env = {};
 	const event = (eventDate, eventSpace, user = "users/42") => ({
 		commonEventObject: {
 			parameters: { date: eventDate, space, location: "bar" },
@@ -149,10 +148,10 @@ test("button events require today's date, the source space and an authenticated 
 			space: { name: eventSpace },
 		},
 	});
-	await handleChatEvent(event("2000-01-01", space), env);
-	await handleChatEvent(event(date, "spaces/OTHER"), env);
-	await handleChatEvent(event(date, space, ""), env);
+	await handleChatEvent(event("2000-01-01", space), env, polls);
+	await handleChatEvent(event(date, "spaces/OTHER"), env, polls);
+	await handleChatEvent(event(date, space, ""), env, polls);
 	assert.equal(ids.length, 0);
-	await handleChatEvent(event(date, space), env);
+	await handleChatEvent(event(date, space), env, polls);
 	assert.deepEqual(ids, [`${date}:${space}`]);
 });

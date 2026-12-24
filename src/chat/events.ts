@@ -29,6 +29,7 @@ interface ChatEvent {
 export async function handleChatEvent(
 	body: unknown,
 	env: Env,
+	lunchPolls?: LunchPollNamespace,
 ): Promise<Record<string, unknown>> {
 	const chat = (body as ChatEvent | null)?.chat;
 	if (!chat) return {};
@@ -74,7 +75,7 @@ export async function handleChatEvent(
 			chat.buttonClickedPayload?.message?.space?.name;
 		if (date !== lisbonNow().iso || space !== parameters.space || !identity)
 			return {};
-		await castLunchVote(env, {
+		await castLunchVote(lunchPolls, {
 			date,
 			space,
 			user: identity,

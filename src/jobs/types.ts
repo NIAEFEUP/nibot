@@ -2,6 +2,7 @@
 export interface ScheduledJobContext {
 	env: Env;
 	scheduledTime: Date;
+	lunchPolls?: LunchPollNamespace;
 }
 
 export interface ScheduledJob {
