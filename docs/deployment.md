@@ -245,6 +245,35 @@ The configured cron expressions are `30 9,10 * * *` for 10:30 Lisbon meals and
 `0 8-11 * * *` for 09:00 Lisbon birthdays with recovery at 10:00 and 11:00; job handlers select the correct
 occurrence through daylight-saving changes.
 
+### Automated production deployment
+
+`.github/workflows/ci.yml` validates command metadata on every push and pull
+request. `.github/workflows/deploy.yml` runs the full checks for pushes to
+`main` (or a manual dispatch), deploys the Worker, then updates the Google Chat
+app command list from `src/commands/registry.ts`.
+
+Before enabling this workflow, configure these GitHub Actions secrets:
+
+- `CLOUDFLARE_API_TOKEN`: a token scoped to the account that owns `nibot`, with
+  permission to edit and deploy Workers.
+- `GCP_WORKLOAD_IDENTITY_PROVIDER`: the full resource name of a Google Cloud
+  Workload Identity Federation OIDC provider trusted for this GitHub repository.
+- `GCP_SERVICE_ACCOUNT`: the email of the service account impersonated by that
+  provider.
+
+Configure the Google provider to trust `https://token.actions.githubusercontent.com`
+and restrict its attribute condition to this repository and the `main` ref.
+Grant the resulting GitHub principal permission to impersonate the service
+account. Enable `gsuiteaddons.googleapis.com`, and grant that service account
+permission to update the Chat app configuration in `nifeup-nibot`. Keep the
+Cloudflare deployment token and Google identity scoped to this repository's
+production deployment. The existing `ni-bot-workers` provider is for Cloudflare
+Worker federation and is not the GitHub Actions identity provider.
+
+The workflow deploys the Worker first and syncs commands immediately afterward.
+If the Google update fails, the Actions deployment is marked failed and can be
+rerun; the Worker deployment itself may already have succeeded.
+
 ## 5. Verify delivery and clean up
 
 - Invoke `/help` and `/food` in Google Chat. Verify that the Bot
