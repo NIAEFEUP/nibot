@@ -6,7 +6,7 @@ import { fetchTodayMenus } from "./service";
 export const foodCommand: Command = {
 	id: 2,
 	name: "/food",
-	description: "🍽️ Today's menus at FEUP",
+	description: "🍽️ Today's Menus",
 	errorTitle: "⚠️ Menus unavailable",
 	errorMessage: "Couldn't fetch the menus. Please try again later.",
 	async execute({ signal }) {

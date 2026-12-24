@@ -15,7 +15,7 @@ function limitText(value: string, maxCharacters: number): string {
 export const birthdaysCommand: Command = {
 	id: 3,
 	name: "/birthdays",
-	description: "🎂 Today's birthdays",
+	description: "🎂 Today's Birthdays",
 	errorTitle: "⚠️ Birthdays unavailable",
 	errorMessage: "Couldn't retrieve today's birthdays. Please try again later.",
 	async execute({ env }) {
@@ -24,7 +24,7 @@ export const birthdaysCommand: Command = {
 		if (!snapshot) {
 			return createCardMessage({
 				id: `birthdays-${dateIso}`,
-				title: "🎂 Today's birthdays",
+				title: "🎂 Today's Birthdays",
 				subtitle: formatPtShortDate(dateIso),
 				fallbackText: "Birthday list unavailable. Please try again later.",
 				sections: [
@@ -51,7 +51,7 @@ export const birthdaysCommand: Command = {
 		}
 		return createCardMessage({
 			id: `birthdays-${dateIso}`,
-			title: "🎂 Today's birthdays",
+			title: "🎂 Today's Birthdays",
 			subtitle: formatPtShortDate(dateIso),
 			fallbackText:
 				snapshot.people.length === 0
