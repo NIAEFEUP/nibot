@@ -45,8 +45,7 @@ export default {
 			event,
 			env,
 			scheduledJobs,
-			(ctx.exports as unknown as { LunchPoll: LunchPollNamespace })
-				.LunchPoll,
+			(ctx.exports as unknown as { LunchPoll: LunchPollNamespace }).LunchPoll,
 		);
 	},
 } satisfies ExportedHandler<Env>;

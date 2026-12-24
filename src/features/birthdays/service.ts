@@ -92,8 +92,7 @@ export async function isBirthdayDelivered(
 	personKey: string,
 ): Promise<boolean> {
 	return (
-		(await env.BIRTHDAYS_STATE.get(deliveryKey(dateIso, personKey))) ===
-		"sent"
+		(await env.BIRTHDAYS_STATE.get(deliveryKey(dateIso, personKey))) === "sent"
 	);
 }
 

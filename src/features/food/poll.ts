@@ -185,11 +185,9 @@ export async function castLunchVote(
 ) {
 	if (!polls) return false;
 	const id = polls.idFromName(safePollId(input.date, input.space));
-	const response = await polls
-		.get(id)
-		.fetch("https://lunch-poll/vote", {
-			method: "POST",
-			body: JSON.stringify(input),
-		});
+	const response = await polls.get(id).fetch("https://lunch-poll/vote", {
+		method: "POST",
+		body: JSON.stringify(input),
+	});
 	return response.ok;
 }

@@ -14,11 +14,8 @@ export async function handleChatRequest(
 	const action = await handleChatEvent(
 		event,
 		env,
-		(
-			ctx?.exports as unknown as
-				| { LunchPoll?: LunchPollNamespace }
-				| undefined
-		)?.LunchPoll,
+		(ctx?.exports as unknown as { LunchPoll?: LunchPollNamespace } | undefined)
+			?.LunchPoll,
 	);
 	return Response.json(action);
 }
