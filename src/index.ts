@@ -41,11 +41,9 @@ export default {
 		return new Response("Not found", { status: 404 });
 	},
 	async scheduled(event, env, ctx) {
-		await dispatchScheduledJobs(
-			event,
-			env,
-			scheduledJobs,
-			(ctx.exports as unknown as { LunchPoll: LunchPollNamespace }).LunchPoll,
-		);
+		const lunchPolls = ctx?.exports
+			? (ctx.exports as unknown as { LunchPoll: LunchPollNamespace }).LunchPoll
+			: undefined;
+		await dispatchScheduledJobs(event, env, scheduledJobs, lunchPolls);
 	},
 } satisfies ExportedHandler<Env>;
