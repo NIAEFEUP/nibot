@@ -128,7 +128,7 @@ test("parallel requests preserve partial results and distinguish HTTP and parser
 	assert.equal(result.multirest, "error");
 	const message = JSON.stringify(buildMealsCard(result));
 	assert.match(message, /Frango &amp; arroz/);
-	assert.match(message, /I couldn't fetch the menu/);
+	assert.match(message, /Couldn&#39;t fetch the menu/);
 });
 
 test("meal categories share the same emoji labels across restaurant providers", () => {
@@ -195,7 +195,7 @@ test("message rendering escapes card HTML, text formatting and links and shows u
 	assert.doesNotMatch(card, /<a|<img|https:\/\//);
 	assert.match(card, /<b>🍽️ &lt;b&gt;\*Carne\*&lt;\/b&gt;:<\/b>/);
 	assert.match(card, /Menu not yet published/);
-	assert.match(card, /I couldn't fetch the menu/);
+	assert.match(card, /Couldn&#39;t fetch the menu/);
 	const unpublished = { ...input, sasLunch: null, multirest: null };
 	const failed = { ...input, sasLunch: "error", sasDinner: "error" };
 	assert.equal(hasPublishedMenu(input), true);
@@ -206,7 +206,7 @@ test("message rendering escapes card HTML, text formatting and links and shows u
 	);
 	assert.match(
 		JSON.stringify(buildMealsCard(failed)),
-		/couldn't fetch the menu/,
+		/Couldn&#39;t fetch the menus/,
 	);
 });
 
