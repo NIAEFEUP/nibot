@@ -13,7 +13,9 @@
 		"test": "npm run build:local && node --test --test-isolation=none tests/*.test.mjs",
 		"build:local": "node -e \"require('node:fs').rmSync('.test-build', { recursive: true, force: true })\" && tsc -p tsconfig.local-build.json",
 		"commands:config": "npm run --silent build:local && node scripts/commands-config.mjs",
-		"build": "cf build"
+		"build": "cf build",
+		"commands:sync": "bash scripts/sync-chat-commands.sh",
+		"deploy:production": "npm run deploy && npm run commands:sync"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.3.7",

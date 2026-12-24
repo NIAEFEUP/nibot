@@ -19,3 +19,7 @@ jobs:
       - run: npm run check
       - run: npm run typecheck
       - run: npm test
+      - name: Validate generated Google Chat configuration
+        run: |
+          npm run --silent commands:config > "$RUNNER_TEMP/nibot-commands.json"
+          jq -e '.interactiveFeatureConfig.appCommands | type == "array"' "$RUNNER_TEMP/nibot-commands.json"

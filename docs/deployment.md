@@ -64,8 +64,9 @@ and admits only the deployed Worker identity
 'deployed'`. The service account policy grants
 `roles/iam.workloadIdentityUser` to that Worker identity and to the repository
 principal set for `NIAEFEUP/nibot`. The repository grant permits
-GitHub-originated federation if used by the deployment pipeline; the checked-in
-workflow currently runs CI only. No service-account key is needed.
+GitHub-originated federation if configured separately. The production Chat
+configuration API requires Google user credentials. CI validates the generated
+command configuration without authenticating to Google Cloud.
 
 Inbound Chat requests are verified against Google-signed identity tokens and
 the explicit endpoint audiences in `src/chat/verify.ts`. Birthday snapshots
@@ -100,29 +101,32 @@ builds, deployment and remote inspection. `BIRTHDAYS_FEATURE=0` is declared
 explicitly in the config. Secret values remain managed separately and are not
 in source control.
 
-Before production deployment, run:
+Authenticate `cf` for the Cloudflare account and `gcloud` as a Google user with
+permission to read and update the Chat app configuration in `nifeup-nibot`.
+Then run:
 
 ```sh
 npm ci
 npm run check
 npm run typecheck
 npm test
-npm run deploy
+npm run deploy:production
 ```
 
-`npm run deploy` publishes the Cloudflare Worker with `cf`. Keep the deployed KV
-namespace ID in `cloudflare.config.ts` and preserve the Durable Object migration
-tag in later releases; add a new tag for future class migrations. A production
-deploy will rename the KV binding and switch poll access to `ctx.exports` while
-continuing to use the existing KV and Durable Object namespaces.
+`npm run deploy:production` publishes the Cloudflare Worker with `cf` and then syncs the
+Google Chat command registry. The sync compares the generated commands with
+the live configuration and verifies the command list after any update. If the
+sync fails after publishing, run `npm run commands:sync` from the same commit
+to retry. Use `npm run commands:sync -- --check` to compare with production
+without writing. Keep the deployed KV namespace ID and Durable Object
+migration tag in `cloudflare.config.ts`.
 
 Configure secret values in Cloudflare Worker settings or with the authenticated
 Cloudflare CLI. `cf deploy` does not put plaintext secret values in the config.
 
 The active space IDs are secret text; keep their values in protected Cloudflare
 configuration, not commits. `BIRTHDAYS_FEATURE` is a plain-text variable set to
-`0`. Worker deployment does not configure the Chat app or the external Apps
-Script sender.
+`0`. The external Apps Script sender is configured separately.
 
 ## Useful read-only inspection
 
