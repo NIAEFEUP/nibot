@@ -108,6 +108,11 @@ export function addCardButtons<T extends ChatPayload>(
 	return message;
 }
 
+/** Shared heading and detail layout for empty states and user-facing errors. */
+export function noticeParagraph(title: string, detail: string): string {
+	return html`<b>${title}</b><br>${detail}`;
+}
+
 /** Standard compact card for guidance, status, or an actionable error. */
 export function noticeCard(title: string, detail: string): ChatPayload {
 	return createCardMessage({

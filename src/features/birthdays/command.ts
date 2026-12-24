@@ -1,4 +1,4 @@
-import { createCardMessage, html } from "../../chat/cards";
+import { createCardMessage, html, noticeParagraph } from "../../chat/cards";
 import type { Command } from "../../commands/types";
 import { formatPtShortDate, lisbonNow } from "../../shared/dates";
 import { getBirthdaySnapshot, safeChatText } from "./service";
@@ -16,7 +16,7 @@ export const birthdaysCommand: Command = {
 	id: 3,
 	name: "/birthdays",
 	description: "🎂 Today's birthdays",
-	errorTitle: "Birthdays unavailable",
+	errorTitle: "⚠️ Birthdays unavailable",
 	errorMessage: "Couldn't retrieve today's birthdays. Please try again later.",
 	async execute({ env }) {
 		const dateIso = lisbonNow().iso;
@@ -26,11 +26,14 @@ export const birthdaysCommand: Command = {
 				id: `birthdays-${dateIso}`,
 				title: "🎂 Today's birthdays",
 				subtitle: formatPtShortDate(dateIso),
-				fallbackText: "Today's birthday list has not been loaded yet.",
+				fallbackText: "Birthday list unavailable. Please try again later.",
 				sections: [
 					{
 						paragraphs: [
-							html`<i>Today's birthday list has not been loaded yet.</i>`,
+							noticeParagraph(
+								"⚠️ Birthday list unavailable",
+								"Today's list hasn't been loaded yet. Please try again later.",
+							),
 						],
 					},
 				],
@@ -52,7 +55,7 @@ export const birthdaysCommand: Command = {
 			subtitle: formatPtShortDate(dateIso),
 			fallbackText:
 				snapshot.people.length === 0
-					? "No birthdays today."
+					? "No birthdays today. Please check back tomorrow."
 					: `Today's birthdays: ${visiblePeople
 							.map(({ name }) => limitText(safeChatText(name), 64))
 							.join(
@@ -67,7 +70,12 @@ export const birthdaysCommand: Command = {
 					paragraphs:
 						paragraphs.length > 0
 							? paragraphs
-							: [html`<i>No birthdays today.</i>`],
+							: [
+									noticeParagraph(
+										"ℹ️ No birthdays today",
+										"Please check back tomorrow.",
+									),
+								],
 				},
 			],
 		});

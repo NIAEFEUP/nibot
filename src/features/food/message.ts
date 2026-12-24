@@ -1,4 +1,9 @@
-import { addCardButtons, createCardMessage, html } from "../../chat/cards";
+import {
+	addCardButtons,
+	createCardMessage,
+	html,
+	noticeParagraph,
+} from "../../chat/cards";
 import type { ChatPayload } from "../../chat/message";
 import { formatPtShortDate } from "../../shared/dates";
 import type { DailyMenus, DayMenu } from "./types";
@@ -33,8 +38,11 @@ export function hasPublishedMenu(menus: DailyMenus): boolean {
 
 function unavailableMessage(menu: null | "error"): string {
 	return menu === "error"
-		? html`<b>⚠️ Menu Unavailable</b><br>I couldn't fetch the menu. Please try again later.`
-		: html`<i>Menu not yet published.</i>`;
+		? noticeParagraph(
+				"⚠️ Menu unavailable",
+				"Couldn't fetch the menu. Please try again later.",
+			)
+		: noticeParagraph("ℹ️ Menu not yet published", "Please check back later.");
 }
 
 function shorten(value: string, limit: number): string {
@@ -79,16 +87,23 @@ export function buildMealsCard(
 	const allUnpublished = periods.every(({ menu }) => menu === null);
 	const allFailed = periods.every(({ menu }) => menu === "error");
 	const fallbackText = allUnpublished
-		? "Menu not yet published. Please check back later."
+		? "Menus not yet published. Please check back later."
 		: allFailed
-			? "I couldn't fetch the menu. Please try again later."
+			? "Couldn't fetch the menus. Please try again later."
 			: `Menu for today — ${date}`;
 	const sections =
 		allUnpublished || allFailed
 			? [
 					{
 						paragraphs: [
-							html`<b>${allUnpublished ? "Menus not yet published" : "Menus unavailable"}</b><br>${fallbackText}`,
+							noticeParagraph(
+								allUnpublished
+									? "ℹ️ Menus not yet published"
+									: "⚠️ Menus unavailable",
+								allUnpublished
+									? "Please check back later."
+									: "Couldn't fetch the menus. Please try again later.",
+							),
 						],
 					},
 				]
