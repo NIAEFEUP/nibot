@@ -19,12 +19,10 @@ Secret values are never stored here.
 | KV | `BIRTHDAYS_STATE` in source config |
 | Durable Object | Exported SQLite class `LunchPoll`, migration tag `v1-lunch-polls` |
 
-The deployed Worker binds `NIBOT_BIRTHDAYS_STATE` to KV namespace
-`0d3ef53f1a844431b5b4b9054c10d5ba`, and `LUNCH_POLLS` to Durable Object
-namespace `abb4038e9d3e4d62808e07de66dbe44f`. `cloudflare.config.ts` pins the
-existing KV ID under the shorter `BIRTHDAYS_STATE` binding, preserving the
-namespace and data. The live Worker keeps its previous binding names until the
-next deployment. The Durable Object migration tag is `v1-lunch-polls`.
+The deployed Worker binds `BIRTHDAYS_STATE` to KV namespace
+`0d3ef53f1a844431b5b4b9054c10d5ba`. Its `LunchPoll` Durable Object namespace
+is `abb4038e9d3e4d62808e07de66dbe44f`. The Durable Object migration tag is
+`v1-lunch-polls`.
 
 HTTP entry points are `POST /chat/events` for Google Chat, `POST
 /internal/birthdays/snapshot` for signed birthday snapshots, and `GET /` for a
@@ -61,9 +59,11 @@ Workload Identity Federation, with scope
 `projects/528130578805/locations/global/workloadIdentityPools/ni-bot-workers/providers/cloudflare`.
 Its issuer is Cloudflare account
 `52d22ed664e31a094229250acd87ccfb`; it maps `google.subject` from `assertion.sub`
-and admits the deployed Worker subject `worker:nibot`. The service account
-policy grants `roles/iam.workloadIdentityUser` to that Worker identity and to
-the repository principal set for `NIAEFEUP/nibot`. The repository grant permits
+and admits only the deployed Worker identity
+`worker:f9fefed165564d03a2ea675e72b22c8b` with `assertion.execution ==
+'deployed'`. The service account policy grants
+`roles/iam.workloadIdentityUser` to that Worker identity and to the repository
+principal set for `NIAEFEUP/nibot`. The repository grant permits
 GitHub-originated federation if used by the deployment pipeline; the checked-in
 workflow currently runs CI only. No service-account key is needed.
 
@@ -76,7 +76,7 @@ use a separate HMAC shared secret; see the [snapshot contract](birthdays.md).
 | Name | Type | Use |
 | --- | --- | --- |
 | `GOOGLE_CHAT` | Federated credential binding | Short-lived Google Chat API credentials; declared in `cloudflare.config.ts` |
-| `BIRTHDAYS_STATE` | KV binding | Snapshot cache and per-person successful delivery markers; renamed from `NIBOT_BIRTHDAYS_STATE` |
+| `BIRTHDAYS_STATE` | KV binding | Snapshot cache and per-person successful delivery markers |
 | `LunchPoll` | Durable Object export | Serialize lunch poll votes and card updates through `ctx.exports` |
 | `MEALS_SPACE_ID` | Secret text | Destination space ID for menus, without `spaces/` |
 | `BIRTHDAYS_SPACE_ID` | Secret text | Destination space ID for birthdays, without `spaces/` |
