@@ -9,10 +9,9 @@
  * https://developers.google.com/workspace/chat/verify-requests-from-chat
  */
 
-/** Exact Chat endpoints allowed during the custom-domain migration. */
+/** Exact Chat endpoint configured in Google Chat. */
 const CHAT_ENDPOINT_URLS = new Set([
 	"https://nibot.nifeup.com/chat/events",
-	"https://nibot.niaefeup.pt/chat/events",
 ]);
 
 /** The service account email shown in the Chat API Connection settings. */

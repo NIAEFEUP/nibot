@@ -23,7 +23,7 @@ export default defineConfig({
 				persist: true,
 			},
 		},
-		domains: ["nibot.nifeup.com", "nibot.niaefeup.pt"],
+		domains: ["nibot.nifeup.com"],
 		triggers: [
 			triggers.scheduled({ schedule: "30 9,10 * * *" }),
 			triggers.scheduled({ schedule: "0 8-11 * * *" }),

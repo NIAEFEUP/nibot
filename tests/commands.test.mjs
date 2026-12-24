@@ -256,17 +256,6 @@ test("HTTP endpoint verifies requests before dispatch and rejects invalid tokens
 		readMessage(await response.json()).fallbackText,
 		/NIFEUP Helper/,
 	);
-	const legacyEndpoint = "https://nibot.niaefeup.pt/chat/events";
-	assert.equal(
-		(await app.fetch(request(true, legacyEndpoint), env)).status,
-		401,
-	);
-	audience = legacyEndpoint;
-	assert.equal(
-		(await app.fetch(request(true, legacyEndpoint), env)).status,
-		200,
-	);
-	assert.equal((await app.fetch(request(true), env)).status, 401);
 	audience = "https://example.com/chat/events";
 	assert.equal((await app.fetch(request(true, audience), env)).status, 401);
 	audience = "https://nibot.nifeup.com/chat/events";

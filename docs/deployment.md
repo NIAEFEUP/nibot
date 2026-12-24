@@ -10,7 +10,7 @@ Secret values are never stored here.
 | --- | --- |
 | Worker | `nibot`, entry point `src/index.ts` |
 | Compatibility date | `2025-11-25` |
-| Domains | `nibot.nifeup.com`, `nibot.niaefeup.pt` (custom domains) |
+| Domain | `nibot.nifeup.com` (custom domain) |
 | Worker subdomain and preview URLs | Disabled |
 | Observability | Enabled; logs enabled and persisted, 100% head sampling; traces disabled |
 | Usage model | Standard |
@@ -27,8 +27,8 @@ is `abb4038e9d3e4d62808e07de66dbe44f`. The Durable Object migration tag is
 HTTP entry points are `POST /chat/events` for Google Chat, `POST
 /internal/birthdays/snapshot` for signed birthday snapshots, and `GET /` for a
 plain-text status page with local cron trigger hints. Other paths return 404.
-Chat event tokens must have the exact request URL as audience; both configured
-domains are explicitly accepted.
+Chat event tokens must have the exact request URL as audience. Only
+`https://nibot.nifeup.com/chat/events` is accepted.
 
 The meals job posts at 10:30 Europe/Lisbon. The birthday job first runs at
 09:00 Lisbon and has 10:00 and 11:00 recovery runs. Handlers account for
